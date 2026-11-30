@@ -104,8 +104,9 @@ def stage_3():
     얼음은 마찰이 작아 빠르게 착지하면 홀을 미끄러져 지나친다 → 살살, 홀 가까이에 떨어뜨려야 한다."""
     ice = make_planet(300, 320, 125, "ice")
     sand = make_planet(780, 380, 85, "sand")
-    return stage("3. 얼음 위의 홀", 3, [ice, sand], (1, 100), (0, 60),
-                 tip="얼음 위 홀: 마찰이 작아 빠르면 미끄러져 지나친다 — 살살, 홀 가까이에!")
+    home = make_planet(575, 565, 55, "grass")
+    return stage("3. 얼음과 모래", 3, [ice, sand, home], (2, 90), (0, 60),
+                 tip="모래는 공을 바로 붙잡고, 얼음은 미끄러뜨린다 — 빠르면 얼음 위 홀을 지나친다")
 
 
 def stage_4():
@@ -123,10 +124,10 @@ def stage_5():
     left = make_planet(130, 360, 65, "rock")
     mid = make_planet(500, 350, 125, "grass")
     right = make_planet(860, 350, 82, "sand")
-    rocks = [make_asteroid(500, 565, 30, 41), make_asteroid(690, 530, 26, 42), make_asteroid(690, 175, 28, 43),
-             make_asteroid(320, 560, 24, 44), make_asteroid(310, 150, 26, 45), make_asteroid(500, 130, 28, 46)]
+    rocks = [make_asteroid(462, 588, 22, 41), make_asteroid(712, 548, 31, 42), make_asteroid(648, 158, 19, 43),
+             make_asteroid(296, 572, 17, 44), make_asteroid(352, 124, 28, 45), make_asteroid(571, 92, 14, 46)]
     return stage("5. 슬링샷", 4, [left, mid, right], (0, 90), (2, 20), rocks,
-                 tip="큰 행성일수록 중력이 세다 — 가운데 행성의 중력으로 휘어 돌아가라 (소행성이 길목을 막는다)")
+                 tip="큰 행성일수록 중력이 세다 — 가운데 행성의 중력으로 휘어 돌아가라")
 
 
 def stage_6():
@@ -139,7 +140,7 @@ def stage_6():
              make_asteroid(800, 320, 26, 9), make_asteroid(760, 80, 24, 10), make_asteroid(640, 170, 22, 16),
              make_asteroid(300, 120, 26, 17), make_asteroid(930, 420, 22, 18)]
     return stage("6. 은하 투어", 5, [start, sand, big, moon], (0, 60), (3, 150), rocks,
-                 tip="얼음에서 출발: 약하게 치면 미끄러져 엉뚱한 곳으로 — 모든 재질의 조합")
+                 tip="최종 스테이지 — 지금까지의 모든 요소를 종합했다")
 
 
 def stage_bank():

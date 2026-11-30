@@ -124,11 +124,6 @@ def main():
     r.shoot(*SHOTS[1], aim_seconds=1.2)
     r.play(12, stop_when_done=True)
 
-    g.load_stage(2)
-    r.caption = "⑤ 얼음 위 홀: 굴리면 지나치기 쉽다 → 수직으로 꽂으면 다이렉트 홀인"
-    r.shoot(*SHOTS[2], aim_seconds=1.2)
-    r.play(12, stop_when_done=True)
-
     r.caption = ""
     r.title([("마찰이 있어야 공이 멈추고, 골프가 성립한다", True),
              ("github.com/shinshiott/GravityGolf", False)], 3)
