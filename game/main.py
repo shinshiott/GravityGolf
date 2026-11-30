@@ -562,8 +562,8 @@ class Game:
             vis.text(s, self.small, STAGES[i]().get("name").split(". ", 1)[-1], (r.centerx, r.y + 38), vis.TEXT,
                      anchor="midtop")
             best = self.best[i]
-            vis.text(s, self.small, f"PAR {PARS[i]}" + ("" if best is None else f"  ·  최고 {best}타"),
-                     (r.centerx, r.y + 55), vis.MUTED, anchor="midtop")
+            if best is not None:
+                vis.text(s, self.small, f"최고 {best}타", (r.centerx, r.y + 55), vis.MUTED, anchor="midtop")
         vis.text(s, self.font, "스테이지를 클릭하거나 Enter로 시작", (cx, 640), vis.MUTED, anchor="center")
         vis.text(s, self.small, "SWCON211 게임프로그래밍입문 텀프로젝트 · 신상용", (cx, 670), (110, 115, 140),
                  anchor="center")
