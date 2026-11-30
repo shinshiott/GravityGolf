@@ -123,8 +123,10 @@ def stage_5():
     left = make_planet(130, 360, 65, "rock")
     mid = make_planet(500, 350, 125, "grass")
     right = make_planet(860, 350, 82, "sand")
-    return stage("5. 슬링샷", 4, [left, mid, right], (0, 90), (2, 20),
-                 tip="큰 행성일수록 중력이 세다 — 가운데 행성의 중력으로 휘어 돌아가라")
+    rocks = [make_asteroid(500, 565, 30, 41), make_asteroid(690, 530, 26, 42), make_asteroid(690, 175, 28, 43),
+             make_asteroid(320, 560, 24, 44), make_asteroid(310, 150, 26, 45), make_asteroid(500, 130, 28, 46)]
+    return stage("5. 슬링샷", 4, [left, mid, right], (0, 90), (2, 20), rocks,
+                 tip="큰 행성일수록 중력이 세다 — 가운데 행성의 중력으로 휘어 돌아가라 (소행성이 길목을 막는다)")
 
 
 def stage_6():
@@ -133,8 +135,10 @@ def stage_6():
     sand = make_planet(430, 220, 85, "sand")
     big = make_planet(720, 470, 100, "grass")
     moon = make_planet(890, 170, 48, "rock")
-    rocks = [make_asteroid(310, 380, 28, 6), make_asteroid(600, 290, 24, 7), make_asteroid(560, 610, 22, 8)]
-    return stage("6. 은하 투어", 4, [start, sand, big, moon], (0, 60), (3, 150), rocks,
+    rocks = [make_asteroid(310, 380, 28, 6), make_asteroid(600, 290, 24, 7), make_asteroid(560, 610, 22, 8),
+             make_asteroid(800, 320, 26, 9), make_asteroid(760, 80, 24, 10), make_asteroid(640, 170, 22, 16),
+             make_asteroid(300, 120, 26, 17), make_asteroid(930, 420, 22, 18)]
+    return stage("6. 은하 투어", 5, [start, sand, big, moon], (0, 60), (3, 150), rocks,
                  tip="얼음에서 출발: 약하게 치면 미끄러져 엉뚱한 곳으로 — 모든 재질의 조합")
 
 
@@ -146,13 +150,14 @@ def stage_bank():
     field = [(340, 320, 42), (480, 240, 34), (520, 430, 46), (660, 360, 36), (700, 200, 30),
              (380, 520, 30), (600, 600, 32), (250, 560, 28)]
     rocks = [make_asteroid(x, y, r, 30 + i, bounce=0.85) for i, (x, y, r) in enumerate(field)]
-    return stage("5. 소행성 당구", 4, [home, target], (0, 45), (1, 200), rocks,
+    return stage("4. 소행성 당구", 4, [home, target], (0, 45), (1, 200), rocks,
                  tip="소행성은 중력이 없고 잘 튕긴다 — 몇 번 튕겨서 건너편 모래 홀로")
 
 
 # 스테이지마다 새 요소를 하나씩 소개하고 난이도가 오른다 (6개, 타이틀 3 x 2):
-#   1 마찰·멈춤 → 2 중력권 → 3 얼음 → 4 소행성·모래 → 5 여러 행성의 중력 → 6 전부 (최종)
-STAGES = [stage_1, stage_2, stage_3, stage_4, stage_5, stage_6]   # stage_bank 는 쓰지 않음 (예비)
+#   1 마찰·멈춤 → 2 중력권 → 3 얼음 → 4 소행성(당구)·모래 → 5 여러 행성 + 소행성 방해 → 6 전부 (최종)
+#   소행성이 소개된 4번 이후로는 계속 소행성이 지름길을 막는다
+STAGES = [stage_1, stage_2, stage_3, stage_bank, stage_5, stage_6]   # stage_4(예전 소행성대)는 쓰지 않음 (예비)
 
 
 def make_ball(position: Vector2D) -> Circle:

@@ -120,7 +120,7 @@ def main():
     r.play(12, stop_when_done=True)
 
     g.load_stage(3)
-    r.caption = "④ 소행성 당구: 소행성에 튕겨 모래 위 홀로 (모래는 공을 바로 붙잡는다)"
+    r.caption = "④ 소행성 당구: 중력 없는 소행성에 여러 번 튕겨 모래 위 홀로"
     r.shoot(*SHOTS[1], aim_seconds=1.2)
     r.play(12, stop_when_done=True)
 
@@ -144,7 +144,7 @@ def polar(speed, deg):
     return (speed * math.cos(math.radians(deg)), speed * math.sin(math.radians(deg)))
 
 
-SHOTS = [polar(225, 0), polar(280, 15), polar(250, 168)]
+SHOTS = [polar(225, 0), polar(220, 52), polar(250, 168)]
 
 if __name__ == "__main__":
     main()
