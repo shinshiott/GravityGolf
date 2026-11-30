@@ -8,7 +8,7 @@
 장면
     1) 스테이지 1, 마찰 OFF(수업 모델) — 착지 후 영원히 미끄러짐
     2) 같은 샷, 마찰 ON — 미끄럼 → 구름 → 멈춤
-    3) 스테이지 1 홀인,  4) 스테이지 3 얼음 → 모래,  5) 다이렉트 홀인,  6) 스테이지 6 중력권
+    3) 스테이지 1 홀인(조준 미리보기),  4) 스테이지 3 얼음 → 모래,  5) 스테이지 4 중력권 + 다이렉트 홀인
 
 실행:  python tools/record_demo.py  출력.mp4      (ffmpeg 필요)
 """
@@ -76,7 +76,9 @@ class Recorder:
         """마우스 드래그를 흉내 낸다: 당기는 위치를 계산해 조준선을 보여 준 뒤 발사"""
         g = self.game
         start = gm.to_screen(g.ball.center)
-        pull = Vector2D(vx, vy) / gm.POWER
+        v = Vector2D(vx, vy)
+        t = min(1.0, (v.magnitude() / gm.MAX_SPEED)) ** (1 / gm.POWER_CURVE)
+        pull = v.normalize() * (gm.MAX_PULL * t)
         now = gm.to_screen(g.ball.center - pull)
         g.dragging, g.drag_start, g.drag_now = True, start, now
         for _ in range(int(aim_seconds * FPS)):
@@ -113,24 +115,19 @@ def main():
     r.play(10, stop_when_done=True)
 
     g.load_stage(0)
-    r.caption = "③ 스테이지 1: 홀 위에서 충분히 느려지면 굴러 들어간다"
-    r.shoot(*SHOTS[0])
+    r.caption = "③ 조준하면 궤적이 미리 보인다 · 홀 위에서 느려지면 굴러 들어감"
+    r.shoot(*SHOTS[0], aim_seconds=1.5)
     r.play(12, stop_when_done=True)
 
     g.load_stage(2)
-    r.caption = "④ 스테이지 3: 얼음 행성에서 쳐서, 모래 행성(μ 0.9)이 착지한 공을 바로 붙잡는다"
-    r.shoot(*SHOTS[1])
-    r.play(14, stop_when_done=True)
+    r.caption = "④ 스테이지 3: 얼음 행성에서 쳐서, 모래 행성(μ 0.9)이 공을 바로 붙잡는다"
+    r.shoot(*SHOTS[1], aim_seconds=1.2)
+    r.play(12, stop_when_done=True)
 
-    g.load_stage(2)
-    r.caption = "⑤ 위에서 컵에 바로 떨어지면 '다이렉트 홀인'"
-    r.shoot(*SHOTS[2])
-    r.play(10, stop_when_done=True)
-
-    g.load_stage(5)
-    r.caption = "⑥ 스테이지 6: 점선 원 = 중력권. 그 밖에서는 직진, 안에서는 휘어진다"
-    r.shoot(*SHOTS[3])
-    r.play(10, stop_when_done=True)
+    g.load_stage(3)
+    r.caption = "⑤ 점선 원 = 중력권(대기권): 들어온 공은 휘고 느려진다 → 컵에 바로 떨어지면 다이렉트 홀인"
+    r.shoot(*SHOTS[2], aim_seconds=1.2)
+    r.play(12, stop_when_done=True)
 
     r.caption = ""
     r.title([("마찰이 있어야 공이 멈추고, 골프가 성립한다", True),
@@ -147,7 +144,7 @@ def polar(speed, deg):
     return (speed * math.cos(math.radians(deg)), speed * math.sin(math.radians(deg)))
 
 
-SHOTS = [polar(220, 0), polar(300, 0), polar(240, 24), polar(360, 336)]
+SHOTS = [polar(225, 0), polar(350, 8), polar(250, 32)]
 
 if __name__ == "__main__":
     main()

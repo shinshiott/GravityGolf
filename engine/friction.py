@@ -112,11 +112,16 @@ class ContactModel:
         #     그래서 닿아 있는 동안 회전을 '누르는 힘 j 에 비례해' 조금씩 줄인다.
         #     회전이 줄면 다음 스텝에 마찰이 중심 속도도 같이 맞춰 줄인다 → 결국 멈춘다.
         if self.rest_handling:
+            # 표면 재질마다 구름 저항이 다르다 (모래는 크고 얼음은 작다) — 없으면 기본값
+            rr = self.rolling_resistance
+            for b in (body_1, body_2):
+                if b.is_static and hasattr(b, "rolling_resistance"):
+                    rr = b.rolling_resistance
             for body, r in ((body_1, r_1), (body_2, r_2)):
                 if body.is_static or body.angular_velocity == 0:
                     continue
                 radius = r.magnitude()
-                drop = self.rolling_resistance * j * radius / body.inertia
+                drop = rr * j * radius / body.inertia
                 w = body.angular_velocity
                 body.angular_velocity = math.copysign(max(abs(w) - drop, 0.0), w)
 

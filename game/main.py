@@ -27,6 +27,7 @@ import pygame
 
 from components.vector import Vector2D
 from engine.friction import ContactModel
+from engine.gravity import AIR_DRAG, air_drag_factor, gravity_acceleration
 from engine.world import World
 from game import visuals as vis
 from game.rules import hole_kind
@@ -39,8 +40,11 @@ PHYSICS_HZ = 360
 SUBSTEPS = PHYSICS_HZ // RENDER_FPS      # 한 화면당 물리 계산 6번
 DT = 1 / PHYSICS_HZ
 
-POWER = 3.0            # 드래그 1픽셀당 발사 속도 (픽셀/초)
-MAX_SPEED = 480        # 최대 발사 속도
+MAX_PULL = 160         # 이만큼 당기면 최대 파워 (픽셀)
+MAX_SPEED = 420        # 최대 발사 속도 (픽셀/초)
+POWER_CURVE = 1.6      # 파워 곡선: 약하게 당길 때는 섬세하게, 끝에서 세게 (속도 = 최대 × 비율^1.6)
+POWER = MAX_SPEED / MAX_PULL   # (예전 직선 방식의 기울기 — 영상 도구 호환용)
+PREVIEW_TIME = 0.9     # 조준할 때 미리 보여 주는 궤적 길이 (초)
 OB_MARGIN = 60         # 공이 화면 밖으로 이만큼 나가면 OB (벌타 +1)
 TRAIL_LENGTH = 240
 
@@ -134,11 +138,28 @@ class Game:
 
     def launch_velocity(self):
         pull = to_world(self.drag_start) - to_world(self.drag_now)
-        v = pull * POWER
-        speed = v.magnitude()
-        if speed > MAX_SPEED:
-            v = v * (MAX_SPEED / speed)
-        return v
+        length = pull.magnitude()
+        if length < 1e-6:
+            return Vector2D(0, 0)
+        t = min(1.0, length / MAX_PULL)
+        return pull.normalize() * (MAX_SPEED * t ** POWER_CURVE)
+
+    def preview_path(self, v):
+        """조준 미리보기: 같은 중력·대기 저항으로 앞으로 PREVIEW_TIME 초 동안의 궤적 (충돌 전까지)"""
+        pos = Vector2D(self.ball.center.x, self.ball.center.y)
+        vel = Vector2D(v.x, v.y)
+        dt = 1 / 120
+        pts = []
+        for k in range(int(PREVIEW_TIME / dt)):
+            a = gravity_acceleration(pos, self.world.planets)
+            vel = vel + a * dt
+            vel = vel * max(0.0, 1.0 - AIR_DRAG * air_drag_factor(pos, self.world.planets) * dt)
+            pos = pos + vel * dt
+            if any(Vector2D.distance(pos, p.center) < p.radius + self.ball.radius for p in self.world.planets):
+                break
+            if k % 4 == 0:
+                pts.append(to_screen(pos))
+        return pts
 
     def shoot(self):
         v = self.launch_velocity()
@@ -277,17 +298,32 @@ class Game:
         touching = id(self.ball) in self.world.touching
         if not self.ball.held:
             if touching:
+                mat = getattr(self.surface_under_ball(), "material", "grass")
                 if not was_touching and self.air_time > 0.15 and speed_before > 40:
+                    color, mult = {"sand": ((215, 170, 100), 2.0), "ice": ((210, 245, 255), 1.0),
+                                   "rock": ((170, 170, 180), 0.8)}.get(mat, ((150, 220, 140), 1.0))
                     for p in self.world.contact_points[:1]:
-                        self.particles.burst(to_screen(p), int(min(30, speed_before / 8)), (200, 190, 170),
-                                             speed=min(160, speed_before * 0.5), life=0.6, size=3)
+                        self.particles.burst(to_screen(p), int(min(40, speed_before / 8 * mult)), color,
+                                             speed=min(180, speed_before * 0.5), life=0.6 * mult, size=3)
                     self.sounds.play("land", speed_before / 300)
+                elif mat == "ice" and self.ball.velocity.magnitude() > 40 and int(self.time * 60) % 3 == 0:
+                    for p in self.world.contact_points[:1]:   # 얼음 위를 미끄러지면 반짝이 꼬리
+                        self.particles.burst(to_screen(p), 2, (230, 250, 255), speed=40, life=0.4, size=2)
                 self.air_time = 0.0
             else:
                 self.air_time += dt
             self.trail.append(to_screen(self.ball.center))
             self.trail = self.trail[-TRAIL_LENGTH:]
         self.check_out_of_bounds()
+
+    def surface_under_ball(self):
+        """공이 지금 닿아 있는 행성 (없으면 None)"""
+        if id(self.ball) not in self.world.touching:
+            return None
+        best = min(self.world.planets, key=lambda p: Vector2D.distance(self.ball.center, p.center) - p.radius)
+        if Vector2D.distance(self.ball.center, best.center) - best.radius < self.ball.radius + 3:
+            return best
+        return None
 
     def ball_state(self):
         b = self.ball
@@ -301,9 +337,17 @@ class Game:
             return "날아가는 중"
         if not self.contact_model.enabled:
             return "미끄러짐 (마찰 없음 → 멈추지 않음)"
+        surf = self.surface_under_ball()
+        name = {"ice": "얼음 위", "sand": "모래 위", "rock": "암석 위", "grass": "잔디 위"}.get(
+            getattr(surf, "material", ""), "")
+        prefix = f"{name}: " if name else ""
         if b.slip_speed > 2:
-            return "미끄러짐 → 마찰이 회전을 거는 중"
-        return "구름 (v = ω×R) → 서서히 멈추는 중"
+            if getattr(surf, "material", "") == "ice":
+                return prefix + "마찰이 거의 없어 회전 없이 미끄러짐"
+            return prefix + "미끄러짐 → 마찰이 회전을 거는 중"
+        if getattr(surf, "material", "") == "sand":
+            return prefix + "구름 저항이 커서 금방 멈춤"
+        return prefix + "구름 (v = ω×R) → 서서히 멈추는 중"
 
     # ---------- 그리기 ----------
     def draw_world(self):
@@ -349,12 +393,10 @@ class Game:
         v = self.launch_velocity()
         t = v.magnitude() / MAX_SPEED
         col = vis.power_color(t)
-        d = v.normalize() if v.magnitude() > 0 else Vector2D(0, 0)
-        length = 30 + 170 * t
-        for k in range(1, 12):
-            u = k / 11
-            p = self.ball.center + d * (length * u)
-            pygame.draw.circle(s, col, to_screen(p), max(1, int(4 - 2.5 * u)))
+        pts = self.preview_path(v)
+        for k, p in enumerate(pts):
+            u = k / max(1, len(pts))
+            pygame.draw.circle(s, vis.lerp_color(col, (60, 60, 90), u), p, max(1, int(4 - 2.5 * u)))
         # 당긴 고무줄
         pygame.draw.line(s, (200, 200, 220), bp, self.drag_now, 1)
         # 파워 게이지

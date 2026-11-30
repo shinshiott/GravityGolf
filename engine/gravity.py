@@ -16,7 +16,15 @@
     눈에 보이지 않는 힘이 게임을 헷갈리게 했다. 그래서 행성마다 '중력권'(화면에 원으로 표시)을 두고,
     그 밖에서는 중력 0(우주 공간 = 직진), 안에서는 GM/r^2 그대로 당긴다.
     경계에서 힘이 뚝 끊기면 궤도가 꺾여 보이므로 바깥 25% 구간에서 부드럽게 0으로 줄인다.
-    표면 근처(마찰·구름이 일어나는 곳)의 중력은 그대로라 실험 결과는 바뀌지 않는다.
+
+[게임용 조정 2] 플레이 테스트 피드백 "살짝 치면 구르기만 하고, 조금 더 치면 급발진한다"
+    · 1/r^2 은 표면 근처에선 너무 세고 조금만 멀어지면 급격히 약해져서, 약한 샷은 바로 떨어지고
+      어떤 세기를 넘으면 갑자기 탈출했다. 그래서 중력권 안에서는 1/r 로 완만하게 줄게 했다.
+         a = g * R / r   (표면에서 g, 멀어질수록 천천히 약해짐)
+    · 행성 크기 = 힘: 표면 중력 g 와 중력권 크기를 반지름으로 정한다 (game/stages.py).
+    · 대기 저항: 중력권 안에서 '공중에 뜬' 공은 속도에 비례하는 약한 저항(a = -c v)을 받는다.
+      → 중력권에 들어온 공이 붙잡히고, 행성을 영원히 도는 궤도는 점점 낮아져 결국 착지한다.
+      표면에 닿아 있을 때는 적용하지 않는다 (그때는 마찰·구름 저항이 맡는다).
 
 실습 코드에서 고친 점:
     실습의 simulate_gravity()는 속도에 gravity * mass * dt 를 더했다.
@@ -35,10 +43,11 @@ class Planet(Circle):
     """
 
     def __init__(self, x, y, radius, surface_gravity=400, bounce=0.5, name="Planet",
-                 field=2.4, material="grass"):
+                 field=2.4, material="grass", field_radius=None):
         super().__init__(x, y, radius, mass=1, bounce=bounce, name=name, is_static=True)
         self.gm = surface_gravity * radius * radius
-        self.field_radius = radius * field     # 중력권 반지름 (이 밖에서는 중력 0)
+        self.surface_gravity = surface_gravity
+        self.field_radius = field_radius or radius * field   # 중력권 반지름 (이 밖에서는 중력 0)
         self.material = material               # 표면 재질 (마찰계수는 game/stages.py에서 정함)
 
 
@@ -55,6 +64,20 @@ def gravity_acceleration(position: Vector2D, planets: list[Planet]) -> Vector2D:
         fade_start = planet.field_radius * 0.75
         fade = 1.0 if r <= fade_start else (planet.field_radius - r) / (planet.field_radius - fade_start)
         r = max(r, planet.radius * 0.5)
-        strength = planet.gm / (r * r) * fade         # GM / r^2 (경계 근처에서만 줄어듦)
+        strength = planet.surface_gravity * planet.radius / r * fade   # g R / r (게임용 조정 2)
         total = total + to_center.normalize() * strength
     return total
+
+
+AIR_DRAG = 0.45     # 대기 저항 계수 (1/초): 중력권 깊숙이에서 1초에 속도의 약 36%를 잃는다
+
+
+def air_drag_factor(position: Vector2D, planets: list[Planet]) -> float:
+    """position 이 중력권 안 얼마나 깊이 있는지 0~1 (가장 깊은 행성 기준). 대기 저항 세기에 곱한다."""
+    best = 0.0
+    for planet in planets:
+        r = Vector2D.distance(position, planet.center)
+        if r < planet.field_radius:
+            depth = (planet.field_radius - r) / (planet.field_radius - planet.radius)
+            best = max(best, min(1.0, depth * 1.5))
+    return best

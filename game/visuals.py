@@ -126,15 +126,16 @@ def make_field_overlay(w, h, planets, to_screen):
         c = to_screen(p.center)
         rf = int(p.field_radius)
         _, _, rim = PLANET_STYLES.get(getattr(p, "material", "grass"), PLANET_STYLES["grass"])
+        strength = min(1.0, getattr(p, "surface_gravity", 200) / 300)   # 센 행성일수록 진하게
         for i in range(8):
             rr = int(p.radius + (rf - p.radius) * (i + 1) / 8)
-            pygame.draw.circle(surf, rim + (5,), c, rr)
+            pygame.draw.circle(surf, rim + (int(3 + 6 * strength),), c, rr)
         n = max(24, int(rf / 6))
         for k in range(n):
             if k % 2:
                 continue
             a0, a1 = k / n * math.tau, (k + 1) / n * math.tau
-            pygame.draw.line(surf, rim + (70,), (c[0] + rf * math.cos(a0), c[1] + rf * math.sin(a0)),
+            pygame.draw.line(surf, rim + (int(50 + 60 * strength),), (c[0] + rf * math.cos(a0), c[1] + rf * math.sin(a0)),
                              (c[0] + rf * math.cos(a1), c[1] + rf * math.sin(a1)), 1)
     return surf
 

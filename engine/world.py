@@ -16,7 +16,7 @@
 from engine.body import Body
 from engine.collision import collide
 from engine.friction import ContactModel
-from engine.gravity import Planet, gravity_acceleration
+from engine.gravity import AIR_DRAG, Planet, air_drag_factor, gravity_acceleration
 
 
 def is_frozen(body):
@@ -33,6 +33,7 @@ class World:
         self.contact_model = contact_model or ContactModel()
         self.contact_points = []          # 이번 프레임에 생긴 접점 (화면에 초록 점으로 표시)
         self.touching = set()             # 이번 스텝에 무언가에 닿아 있던 물체 (id)
+        self.air_drag = True              # 대기 저항 켜기 (게임용 조정 2)
 
     def apply_gravity(self, dt):
         for body in self.bodies:
@@ -40,6 +41,10 @@ class World:
                 continue
             a = gravity_acceleration(body.center, self.planets)
             body.velocity = body.velocity + a * dt      # 질량을 곱하지 않는다 (실습 코드에서 고친 점)
+            # [게임용 조정 2] 대기 저항: 중력권 안에서 공중에 뜬 공만 (engine/gravity.py)
+            if self.air_drag and id(body) not in self.touching:
+                k = AIR_DRAG * air_drag_factor(body.center, self.planets)
+                body.velocity = body.velocity * max(0.0, 1.0 - k * dt)
 
     def update_position(self, dt):
         for body in self.bodies:

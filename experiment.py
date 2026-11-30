@@ -4,6 +4,7 @@
 같은 샷을 조건만 바꿔 화면 없이 자동으로 치고, 결과를 표와 그래프로 저장한다.
     샷      : 스테이지 1, 꼭대기에서 (180, 120) px/s 로 발사 (세션 1·2와 같은 샷)
     시간    : 최대 30초, 물리 dt = 1/360초 (게임과 같음)
+    대기 저항: 끔 (접촉 모델만 비교. 중력은 게임과 같은 g R / r, 스테이지 1 행성 g = 285)
 
 조건 (공과 행성에 같은 μ를 넣는다 → 곱의 제곱근으로 합쳐도 같은 값)
     A. 수업 모델(마찰 없음)          μs/μk = 0 / 0       (ContactModel.enabled = False)
@@ -51,6 +52,7 @@ def run_condition(mu_s, mu_k, enabled, rest):
     model.enabled = enabled
     model.rest_handling = rest
     world = World(stage["planets"], [ball], model, stage["obstacles"])
+    world.air_drag = False    # 접촉 모델(마찰·멈춤)만 비교하려고 대기 저항은 끈다 — 공중 감속이 섞이지 않게
 
     ball.held = False
     ball.velocity = Vector2D(*SHOT)

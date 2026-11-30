@@ -12,10 +12,10 @@
 표면 재질 = 마찰계수 (이 프로젝트의 핵심 기능 '마찰'을 스테이지 요소로 쓴다)
     공과 행성의 μ는 곱의 제곱근으로 합쳐진다(engine/friction.py combine_friction).
     공은 μs 0.5 / μk 0.35 이므로, 행성 값은 "원하는 합성값^2 / 공의 값" 으로 넣는다.
-        잔디  : 합성 0.5 / 0.35  (기본)
-        얼음  : 합성 0.05 / 0.03 → 회전이 거의 안 걸려 오래 미끄러진다
-        모래  : 합성 0.9 / 0.7   → 착지하자마자 붙잡혀 금방 구르고 멈춘다
-        암석달: 합성 0.5 / 0.35, 작고 중력이 약하다
+        잔디  : 합성 0.5 / 0.35, 반발 0.45, 구름 저항 0.15 (기본)
+        얼음  : 합성 0.1 / 0.08, 반발 0.55, 구름 저항 0.06 → 회전이 안 걸려 멀리 미끄러진다
+        모래  : 합성 0.9 / 0.7, 반발 0.1, 구름 저항 0.9   → 털썩 떨어져 바로 멈춘다
+        암석  : 합성 0.5 / 0.35, 반발 0.7                  → 통통 튄다
 """
 import math
 import random
@@ -28,20 +28,27 @@ BALL_RADIUS = 8
 BALL_MU = (0.5, 0.35)
 
 MATERIALS = {
-    #  이름      합성 μs, μk    화면 표시
-    "grass": ((0.5, 0.35), "잔디"),
-    "ice":   ((0.05, 0.03), "얼음"),
-    "sand":  ((0.9, 0.7), "모래"),
-    "rock":  ((0.5, 0.35), "암석"),
+    #  이름      합성 μs, μk     반발   구름 저항   화면 표시
+    "grass": ((0.5, 0.35),   0.45,  0.15,      "잔디"),
+    "ice":   ((0.1, 0.08),   0.55,  0.06,      "얼음"),
+    "sand":  ((0.9, 0.7),    0.10,  0.9,       "모래"),
+    "rock":  ((0.5, 0.35),   0.70,  0.15,      "암석"),
 }
 
 
-def make_planet(x, y, radius, gravity, material="grass", field=2.3):
-    p = Planet(x, y, radius=radius, surface_gravity=gravity, bounce=0.5, field=field, material=material)
-    (ms, mk), _ = MATERIALS[material]
+def make_planet(x, y, radius, material="grass"):
+    """행성 크기 = 힘: 표면 중력과 중력권 크기를 반지름 하나로 정한다 (클수록 세고 넓다).
+         표면 중력 g = 1.5 R + 60      (R 100 → 210 px/s^2)
+         중력권 반지름 = 2 R + 50       (R 100 → 250 px)
+    공의 반발계수는 0으로 두므로(make_ball) 튀는 정도는 행성 재질의 반발계수가 정한다
+    (실습 collision.py 가 두 물체 중 큰 값을 쓰기 때문)."""
+    (ms, mk), bounce, rolling, name = MATERIALS[material]
+    p = Planet(x, y, radius=radius, surface_gravity=1.5 * radius + 60, bounce=bounce,
+               material=material, field_radius=2 * radius + 50)
     p.static_friction = ms * ms / BALL_MU[0]
     p.dynamic_friction = mk * mk / BALL_MU[1]
-    p.mu_label = f"{MATERIALS[material][1]} μ {ms}"
+    p.rolling_resistance = rolling
+    p.mu_label = f"{name} μ {ms}"
     return p
 
 
@@ -79,47 +86,47 @@ def stage(name, par, planets, start, hole, obstacles=()):
 
 def stage_1():
     """첫 홀: 큰 잔디 행성 하나. 꼭대기에서 출발, 홀은 정반대. (experiment.py가 이 스테이지를 쓴다)"""
-    p = make_planet(500, 350, 150, 400, "grass", field=2.4)
+    p = make_planet(500, 350, 150, "grass")
     return stage("1. 첫 홀", 2, [p], (0, 90), (0, 270))
 
 
 def stage_2():
     """달까지: 중력권 사이 빈 우주를 직선으로 건너 작은 달에 착지"""
-    home = make_planet(250, 320, 110, 380, "grass", field=2.1)
-    moon = make_planet(770, 420, 70, 360, "rock", field=3.0)
+    home = make_planet(250, 320, 110, "grass")
+    moon = make_planet(770, 420, 70, "rock")
     return stage("2. 달까지", 3, [home, moon], (0, 60), (1, 100))
 
 
 def stage_3():
     """얼음과 모래: 얼음 행성에선 공이 멈추지 않고 미끄러지고, 모래 행성은 공을 바로 붙잡는다"""
-    ice = make_planet(270, 300, 125, 380, "ice", field=2.0)
-    sand = make_planet(760, 330, 90, 380, "sand", field=2.3)
+    ice = make_planet(270, 300, 125, "ice")
+    sand = make_planet(760, 330, 90, "sand")
     return stage("3. 얼음과 모래", 3, [ice, sand], (0, 80), (1, 140))
 
 
 def stage_4():
     """소행성대: 중력 없는 소행성 사이로 쳐서 건너편 행성에"""
-    home = make_planet(190, 230, 100, 380, "grass", field=2.0)
-    target = make_planet(810, 450, 80, 380, "sand", field=2.8)
-    rocks = [make_asteroid(470, 360, 34, 1), make_asteroid(575, 245, 28, 2),
-             make_asteroid(420, 535, 26, 3), make_asteroid(640, 470, 30, 4), make_asteroid(330, 430, 22, 5)]
+    home = make_planet(190, 230, 100, "grass")
+    target = make_planet(770, 440, 95, "sand")
+    rocks = [make_asteroid(470, 330, 30, 1), make_asteroid(560, 210, 26, 2),
+             make_asteroid(430, 520, 24, 3), make_asteroid(330, 440, 22, 5)]
     return stage("4. 소행성대", 3, [home, target], (0, 70), (1, 160), rocks)
 
 
 def stage_5():
     """슬링샷: 가운데 큰 행성의 중력권을 돌아, 그 뒤에 숨은 홀로"""
-    left = make_planet(130, 360, 65, 320, "rock", field=2.2)
-    mid = make_planet(500, 350, 125, 420, "grass", field=1.9)
-    right = make_planet(860, 350, 70, 380, "sand", field=2.9)
+    left = make_planet(130, 360, 65, "rock")
+    mid = make_planet(500, 350, 125, "grass")
+    right = make_planet(860, 350, 82, "sand")
     return stage("5. 슬링샷", 4, [left, mid, right], (0, 90), (2, 20))
 
 
 def stage_6():
     """은하 투어: 얼음·모래·잔디·암석달 + 소행성을 모두 지나 작은 달의 홀로"""
-    start = make_planet(170, 500, 60, 340, "ice", field=2.2)
-    sand = make_planet(430, 220, 85, 380, "sand", field=2.0)
-    big = make_planet(720, 470, 100, 400, "grass", field=1.9)
-    moon = make_planet(890, 170, 48, 300, "rock", field=2.4)
+    start = make_planet(170, 500, 60, "ice")
+    sand = make_planet(430, 220, 85, "sand")
+    big = make_planet(720, 470, 100, "grass")
+    moon = make_planet(890, 170, 48, "rock")
     rocks = [make_asteroid(310, 380, 28, 6), make_asteroid(600, 290, 24, 7), make_asteroid(560, 610, 22, 8)]
     return stage("6. 은하 투어", 4, [start, sand, big, moon], (0, 60), (3, 150), rocks)
 
@@ -128,6 +135,6 @@ STAGES = [stage_1, stage_2, stage_3, stage_4, stage_5, stage_6]
 
 
 def make_ball(position: Vector2D) -> Circle:
-    ball = Circle(position.x, position.y, radius=BALL_RADIUS, mass=1, bounce=0.5, name="Ball")
+    ball = Circle(position.x, position.y, radius=BALL_RADIUS, mass=1, bounce=0.0, name="Ball")
     ball.held = True          # True인 동안은 물리 계산에서 빠진다 (발사 전 티 위에 올려둔 상태)
     return ball
