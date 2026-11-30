@@ -4,7 +4,7 @@ Gravity Golf — Pygame 화면, 입력, 골프 규칙  —  [내 구현]
 조작
     마우스 드래그 : 공에서 뒤로 당겼다 놓으면 반대 방향으로 발사 (새총처럼)
     F            : 마찰 켜기/끄기 (끄면 수업 모델 = 영원히 미끄러짐)
-    R            : 스테이지 다시 시작,  1 ~ 7 : 스테이지 선택,  N : 다음 스테이지
+    R            : 스테이지 다시 시작,  1 ~ 6 : 스테이지 선택,  N : 다음 스테이지
     M            : 효과음 켜기/끄기,  F11 : 전체 화면,  ESC : 타이틀로 (타이틀에서는 종료)
 
 실습 main.py에서 고친 점
@@ -251,9 +251,9 @@ class Game:
             self.screen = pygame.display.set_mode((WIDTH, HEIGHT))
 
     def title_buttons(self):
-        w, h, gap = 190, 74, 14
-        x0 = WIDTH / 2 - (4 * w + 3 * gap) / 2
-        return [pygame.Rect(int(x0 + (i % 4) * (w + gap)), 430 + (i // 4) * (h + gap), w, h)
+        w, h, gap = 200, 74, 18
+        x0 = WIDTH / 2 - (3 * w + 2 * gap) / 2
+        return [pygame.Rect(int(x0 + (i % 3) * (w + gap)), 430 + (i // 3) * (h + gap), w, h)
                 for i in range(len(STAGES))]
 
     def click_title(self, pos):
@@ -462,7 +462,7 @@ class Game:
         vis.text(s, self.small, f"{spin:5.0f}", (x + 340, y + 30), vis.MUTED, anchor="topright", shadow=False)
         vis.text(s, self.small, self.ball_state(), (x + 14, y + 56), vis.GOLD, shadow=False)
 
-        help_text = "드래그: 당겼다 놓기   F: 마찰   R: 다시   1~7: 스테이지   M: 소리   F11: 전체 화면   ESC: 타이틀"
+        help_text = "드래그: 당겼다 놓기   F: 마찰   R: 다시   1~6: 스테이지   M: 소리   F11: 전체 화면   ESC: 타이틀"
         vis.text(s, self.small, help_text, (WIDTH - 12, HEIGHT - 22), (130, 135, 160), anchor="topright",
                  shadow=False)
 

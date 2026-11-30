@@ -114,8 +114,8 @@ def stage_4():
     target = make_planet(770, 440, 95, "sand")
     rocks = [make_asteroid(470, 330, 30, 1), make_asteroid(560, 210, 26, 2),
              make_asteroid(430, 520, 24, 3), make_asteroid(330, 440, 22, 5)]
-    return stage("4. 소행성대", 3, [home, target], (0, 70), (1, 160), rocks,
-                 tip="모래 위 홀: 공이 구르지 않고 떨어진 자리에 멈춘다 — 홀 근처에 정확히, 또는 바로 꽂아라")
+    return stage("4. 소행성 당구", 3, [home, target], (0, 70), (1, 160), rocks,
+                 tip="소행성은 중력 없이 튕긴다 · 모래 위 홀은 공이 구르지 않는다 — 정확히 떨어뜨리거나 튕겨 넣어라")
 
 
 def stage_5():
@@ -123,7 +123,7 @@ def stage_5():
     left = make_planet(130, 360, 65, "rock")
     mid = make_planet(500, 350, 125, "grass")
     right = make_planet(860, 350, 82, "sand")
-    return stage("6. 슬링샷", 4, [left, mid, right], (0, 90), (2, 20),
+    return stage("5. 슬링샷", 4, [left, mid, right], (0, 90), (2, 20),
                  tip="큰 행성일수록 중력이 세다 — 가운데 행성의 중력으로 휘어 돌아가라")
 
 
@@ -134,7 +134,7 @@ def stage_6():
     big = make_planet(720, 470, 100, "grass")
     moon = make_planet(890, 170, 48, "rock")
     rocks = [make_asteroid(310, 380, 28, 6), make_asteroid(600, 290, 24, 7), make_asteroid(560, 610, 22, 8)]
-    return stage("7. 은하 투어", 4, [start, sand, big, moon], (0, 60), (3, 150), rocks,
+    return stage("6. 은하 투어", 4, [start, sand, big, moon], (0, 60), (3, 150), rocks,
                  tip="얼음에서 출발: 약하게 치면 미끄러져 엉뚱한 곳으로 — 모든 재질의 조합")
 
 
@@ -150,7 +150,9 @@ def stage_bank():
                  tip="소행성은 중력이 없고 잘 튕긴다 — 몇 번 튕겨서 건너편 모래 홀로")
 
 
-STAGES = [stage_1, stage_2, stage_3, stage_4, stage_bank, stage_5, stage_6]   # 마지막(은하 투어)이 최종 스테이지
+# 스테이지마다 새 요소를 하나씩 소개하고 난이도가 오른다 (6개, 타이틀 3 x 2):
+#   1 마찰·멈춤 → 2 중력권 → 3 얼음 → 4 소행성·모래 → 5 여러 행성의 중력 → 6 전부 (최종)
+STAGES = [stage_1, stage_2, stage_3, stage_4, stage_5, stage_6]   # stage_bank 는 쓰지 않음 (예비)
 
 
 def make_ball(position: Vector2D) -> Circle:
