@@ -5,7 +5,7 @@ Gravity Golf — Pygame 화면, 입력, 골프 규칙  —  [내 구현]
     마우스 드래그 : 공에서 뒤로 당겼다 놓으면 반대 방향으로 발사 (새총처럼)
     F            : 마찰 켜기/끄기 (끄면 수업 모델 = 영원히 미끄러짐)
     R            : 스테이지 다시 시작,  1 ~ 7 : 스테이지 선택,  N : 다음 스테이지
-    M            : 효과음 켜기/끄기,  ESC : 타이틀로 (타이틀에서는 종료)
+    M            : 효과음 켜기/끄기,  F11 : 전체 화면,  ESC : 타이틀로 (타이틀에서는 종료)
 
 실습 main.py에서 고친 점
     실습 코드는 매 프레임 pygame.time.Clock()을 새로 만들어서 FPS 제한이 실제로 걸리지 않았다.
@@ -201,6 +201,8 @@ class Game:
                     continue
                 if event.key == pygame.K_m:
                     self.sounds.muted = not self.sounds.muted
+                if event.key == pygame.K_F11:
+                    self.toggle_fullscreen()
                 if event.key == pygame.K_f:
                     # 마찰 켜기/끄기. 이미 멈춘 공은 그대로 두고, 다음 움직임부터 적용된다
                     self.contact_model.enabled = not self.contact_model.enabled
@@ -237,6 +239,16 @@ class Game:
                 self.dragging = False
                 self.shoot()
         return True
+
+    def toggle_fullscreen(self):
+        """F11: 전체 화면 (게임 화면 비율은 그대로 두고 모니터에 맞게 확대). 실패하면 창 모드 유지"""
+        try:
+            self.fullscreen = not getattr(self, "fullscreen", False)
+            flags = (pygame.FULLSCREEN | pygame.SCALED) if self.fullscreen else 0
+            self.screen = pygame.display.set_mode((WIDTH, HEIGHT), flags)
+        except Exception:
+            self.fullscreen = False
+            self.screen = pygame.display.set_mode((WIDTH, HEIGHT))
 
     def title_buttons(self):
         w, h, gap = 190, 74, 14
@@ -450,7 +462,7 @@ class Game:
         vis.text(s, self.small, f"{spin:5.0f}", (x + 340, y + 30), vis.MUTED, anchor="topright", shadow=False)
         vis.text(s, self.small, self.ball_state(), (x + 14, y + 56), vis.GOLD, shadow=False)
 
-        help_text = "드래그: 당겼다 놓기   F: 마찰   R: 다시   1~7: 스테이지   M: 소리   ESC: 타이틀"
+        help_text = "드래그: 당겼다 놓기   F: 마찰   R: 다시   1~7: 스테이지   M: 소리   F11: 전체 화면   ESC: 타이틀"
         vis.text(s, self.small, help_text, (WIDTH - 12, HEIGHT - 22), (130, 135, 160), anchor="topright",
                  shadow=False)
 

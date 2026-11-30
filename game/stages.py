@@ -123,7 +123,7 @@ def stage_5():
     left = make_planet(130, 360, 65, "rock")
     mid = make_planet(500, 350, 125, "grass")
     right = make_planet(860, 350, 82, "sand")
-    return stage("5. 슬링샷", 4, [left, mid, right], (0, 90), (2, 20),
+    return stage("6. 슬링샷", 4, [left, mid, right], (0, 90), (2, 20),
                  tip="큰 행성일수록 중력이 세다 — 가운데 행성의 중력으로 휘어 돌아가라")
 
 
@@ -134,23 +134,23 @@ def stage_6():
     big = make_planet(720, 470, 100, "grass")
     moon = make_planet(890, 170, 48, "rock")
     rocks = [make_asteroid(310, 380, 28, 6), make_asteroid(600, 290, 24, 7), make_asteroid(560, 610, 22, 8)]
-    return stage("6. 은하 투어", 4, [start, sand, big, moon], (0, 60), (3, 150), rocks,
+    return stage("7. 은하 투어", 4, [start, sand, big, moon], (0, 60), (3, 150), rocks,
                  tip="얼음에서 출발: 약하게 치면 미끄러져 엉뚱한 곳으로 — 모든 재질의 조합")
 
 
-def stage_7():
-    """소행성 당구: 모래 행성의 홀이 소행성 벽 뒤에 숨어 있다. 중력 없는 큰 소행성(반발 0.9)을 쿠션 삼아
-    튕겨서 돌아 들어간다. (헤드리스 탐색: 한 번에 들어가는 샷은 전부 소행성에 맞고 들어가는 샷)"""
-    home = make_planet(160, 350, 85, "grass")
-    target = make_planet(840, 350, 75, "sand")
-    wall = [make_asteroid(500, 350, 34, 21), make_asteroid(500, 280, 30, 22), make_asteroid(500, 420, 30, 23),
-            make_asteroid(500, 215, 28, 26), make_asteroid(500, 485, 28, 27)]
-    cushions = [make_asteroid(500, 630, 55, 24, bounce=0.9), make_asteroid(500, 70, 55, 25, bounce=0.9)]
-    return stage("7. 소행성 당구", 3, [home, target], (0, 0), (1, 150), wall + cushions,
-                 tip="소행성은 중력이 없다 — 벽 뒤의 모래 홀은 위·아래 큰 소행성에 튕겨(당구처럼) 노려라")
+def stage_bank():
+    """소행성 당구: 크기가 제각각인 소행성(중력 없음, 반발 0.85)이 흩어진 들판. 여러 번 튕겨서 모래 행성의 홀로.
+    (헤드리스 탐색에서 한 번에 들어간 샷은 소행성에 여러 번 맞고 들어간 샷)"""
+    home = make_planet(150, 180, 80, "grass")
+    target = make_planet(850, 520, 70, "sand")
+    field = [(340, 320, 42), (480, 240, 34), (520, 430, 46), (660, 360, 36), (700, 200, 30),
+             (380, 520, 30), (600, 600, 32), (250, 560, 28)]
+    rocks = [make_asteroid(x, y, r, 30 + i, bounce=0.85) for i, (x, y, r) in enumerate(field)]
+    return stage("5. 소행성 당구", 4, [home, target], (0, 45), (1, 200), rocks,
+                 tip="소행성은 중력이 없고 잘 튕긴다 — 몇 번 튕겨서 건너편 모래 홀로")
 
 
-STAGES = [stage_1, stage_2, stage_3, stage_4, stage_5, stage_6, stage_7]
+STAGES = [stage_1, stage_2, stage_3, stage_4, stage_bank, stage_5, stage_6]   # 마지막(은하 투어)이 최종 스테이지
 
 
 def make_ball(position: Vector2D) -> Circle:

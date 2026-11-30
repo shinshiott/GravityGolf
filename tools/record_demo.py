@@ -129,8 +129,8 @@ def main():
     r.shoot(*SHOTS[2], aim_seconds=1.2)
     r.play(12, stop_when_done=True)
 
-    g.load_stage(6)
-    r.caption = "⑥ 소행성 당구: 중력 없는 소행성에 튕겨 벽 뒤의 홀로"
+    g.load_stage(4)
+    r.caption = "⑥ 소행성 당구: 중력 없는 소행성에 여러 번 튕겨 건너편 홀로"
     r.shoot(*SHOTS[3], aim_seconds=1.2)
     r.play(10, stop_when_done=True)
 
@@ -149,7 +149,7 @@ def polar(speed, deg):
     return (speed * math.cos(math.radians(deg)), speed * math.sin(math.radians(deg)))
 
 
-SHOTS = [polar(225, 0), polar(250, 32), polar(250, 168), polar(270, 36)]
+SHOTS = [polar(225, 0), polar(250, 32), polar(250, 168), polar(220, 52)]
 
 if __name__ == "__main__":
     main()
