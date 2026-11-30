@@ -3,25 +3,22 @@ Gravity Golf — Pygame 화면, 입력, 골프 규칙  —  [내 구현]
 
 조작
     마우스 드래그 : 공에서 뒤로 당겼다 놓으면 반대 방향으로 발사 (새총처럼)
-    F            : 마찰 켜기/끄기 (끄면 수업 모델 = 세션 1처럼 영원히 미끄러짐)
-    R            : 스테이지 다시 시작
-    1 / 2 / 3    : 스테이지 선택,  N : 홀인 후 다음 스테이지
-    ESC          : 종료
+    F            : 마찰 켜기/끄기 (끄면 수업 모델 = 영원히 미끄러짐)
+    R            : 스테이지 다시 시작,  1 / 2 / 3 : 스테이지 선택,  N : 다음 스테이지
+    M            : 효과음 켜기/끄기,  ESC : 타이틀로 (타이틀에서는 종료)
 
 실습 main.py에서 고친 점
-    실습 코드는 매 프레임 pygame.time.Clock()을 새로 만들어서 FPS 제한이 실제로 걸리지 않았다
-    (컴퓨터가 빠를수록 시뮬레이션이 빨라짐). 여기서는 시계를 하나만 만들고,
-    화면은 초당 60번 그리되 물리는 한 화면당 6번(= 초당 360번, dt = 1/360초)씩 계산한다.
+    실습 코드는 매 프레임 pygame.time.Clock()을 새로 만들어서 FPS 제한이 실제로 걸리지 않았다.
+    여기서는 시계를 하나만 만들고, 화면은 초당 60번 그리되 물리는 한 화면당 6번(dt = 1/360초) 계산한다.
     → 컴퓨터 속도와 상관없이 같은 샷은 항상 같은 결과가 나온다.
 
-세션 2 상태
-    engine/friction.py 의 마찰·구름·멈춤 처리가 연결됐다. 공이 '멈춤' 판정을 받아야 다음 샷을 칠 수 있다.
-    F 로 마찰을 끄면 공이 멈추지 않으므로, 그때만 움직이는 중에도 칠 수 있게 했다(비교 시연용).
-
-세션 3 추가
-    홀인 판정(game/rules.py: 홀 바로 위 + 충분히 느릴 때만), 타수·벌타, 스테이지 1~3, 경사판 그리기.
+세션 2: engine/friction.py 연결. 공이 '멈춤' 판정을 받아야 다음 샷 (마찰 OFF면 언제든 칠 수 있음).
+세션 3: 홀인 판정(game/rules.py), 타수·벌타, 스테이지 1~3.
+세션 3 다듬기: 타이틀 화면, 파(PAR)와 결과창·스코어카드, 그래픽(game/visuals.py), 효과음(game/sound.py),
+               파워 게이지, 착지 먼지·홀인 꽃가루. 물리(engine/)는 바꾸지 않았다.
 """
 import math
+import os
 import sys
 
 import pygame
@@ -29,7 +26,9 @@ import pygame
 from components.vector import Vector2D
 from engine.friction import ContactModel
 from engine.world import World
+from game import visuals as vis
 from game.rules import is_holed
+from game.sound import Sounds
 from game.stages import STAGES, make_ball
 
 WIDTH, HEIGHT = 1000, 700
@@ -39,22 +38,12 @@ SUBSTEPS = PHYSICS_HZ // RENDER_FPS      # 한 화면당 물리 계산 6번
 DT = 1 / PHYSICS_HZ
 
 POWER = 3.0            # 드래그 1픽셀당 발사 속도 (픽셀/초)
-MAX_SPEED = 480        # 최대 발사 속도. 이 행성의 탈출 속도(약 346)보다 커서 너무 세게 치면 날아가 버린다
-OUT_DISTANCE = 1200    # 화면 중심에서 이만큼 멀어지면 화면 밖으로 나간 것으로 본다
-TRAIL_LENGTH = 400
+MAX_SPEED = 480        # 최대 발사 속도
+OUT_DISTANCE = 1200    # 화면 중심에서 이만큼 멀어지면 화면 밖(OB)
+TRAIL_LENGTH = 240
 
-BG = (12, 14, 28)
-PLANET = (70, 110, 160)
-PLANET_EDGE = (120, 170, 220)
-BALL = (245, 245, 245)
-SPIN_LINE = (230, 60, 60)
-TRAIL = (90, 90, 140)
-AIM = (200, 200, 200)
-CONTACT = (60, 220, 90)
-TEXT = (230, 230, 230)
-FLAG = (240, 200, 60)
-ICE = (170, 225, 245)
-ROUGH = (150, 105, 60)
+PARS = [2, 3, 2]       # 스테이지별 기준 타수
+BG = vis.SPACE_TOP     # (영상 녹화 도구가 씀)
 
 
 def to_screen(v):
@@ -66,18 +55,26 @@ def to_world(p):
     return Vector2D(p[0], HEIGHT - p[1])
 
 
-def load_font(size):
-    # 한글이 나오는 글꼴을 순서대로 찾는다 (윈도우: 맑은 고딕)
-    # exe(PyInstaller)에서도 확실히 되도록 윈도우 글꼴 파일 경로를 먼저 직접 확인한다
-    import os
-    for path in [r"C:\Windows\Fonts\malgun.ttf", r"C:\Windows\Fonts\gulim.ttc"]:
+def load_font(size, bold=False):
+    # exe(PyInstaller)에서도 확실히 되도록 윈도우 글꼴 파일을 먼저 직접 확인한다
+    files = [r"C:\Windows\Fonts\malgunbd.ttf"] if bold else []
+    files += [r"C:\Windows\Fonts\malgun.ttf", r"C:\Windows\Fonts\gulim.ttc"]
+    for path in files:
         if os.path.exists(path):
             return pygame.font.Font(path, size)
-    for name in ["malgungothic", "applesdgothicneo", "nanumgothic", "notosanscjkkr"]:
-        path = pygame.font.match_font(name)
+    for name in ["malgungothic", "applesdgothicneo", "nanumgothic", "notosanscjkkr", "notosanscjkjp"]:
+        path = pygame.font.match_font(name, bold=bold)
         if path:
             return pygame.font.Font(path, size)
     return pygame.font.Font(None, size)
+
+
+def score_name(strokes, par):
+    if strokes == 1:
+        return "홀인원!"
+    d = strokes - par
+    return {-3: "알바트로스!", -2: "이글!", -1: "버디!", 0: "파", 1: "보기", 2: "더블 보기"}.get(
+        d, f"+{d}" if d > 0 else f"{d}")
 
 
 class Game:
@@ -88,9 +85,19 @@ class Game:
         self.clock = pygame.time.Clock()          # 시계는 하나만 (실습 코드에서 고친 점)
         self.font = load_font(20)
         self.small = load_font(15)
-        self.stage_index = 0
+        self.mid = load_font(26, bold=True)
+        self.big = load_font(54, bold=True)
+        self.huge = load_font(84, bold=True)
+        self.sounds = Sounds()
+        self.background, self.twinkles = vis.make_background(WIDTH, HEIGHT)
         self.contact_model = ContactModel()       # 마찰 스위치 — 스테이지를 다시 불러와도 유지
+        self.scores = [None] * len(STAGES)        # 이번 코스에서 각 스테이지 타수
+        self.best = [None] * len(STAGES)
+        self.time = 0.0
+        self.state = "title"                      # title / play / clear / course
+        self.title_planet = vis.make_planet_surface(120, 0, seed=3)
         self.load_stage(0)
+        self.state = "title"
 
     # ---------- 스테이지 ----------
     def load_stage(self, index):
@@ -106,19 +113,23 @@ class Game:
         self.dragging = False
         self.drag_start = None
         self.drag_now = None
+        self.particles = vis.Particles()
+        self.popups = []                          # [글자, 화면 위치, 남은 시간, 색]
+        self.air_time = 0.0
+        self.clear_time = 0.0
+        self.planet_images = [vis.make_planet_surface(p.radius, (index + k) % 3, seed=index * 10 + k)
+                              for k, p in enumerate(self.stage["planets"])]
+        self.state = "play"
 
     # ---------- 입력 ----------
     def can_shoot(self):
-        if self.holed:
+        if self.holed or self.state != "play":
             return False
-        # 공이 티 위에 있거나(held) 멈춤 판정을 받았을 때(sleeping)만 칠 수 있다.
         if self.ball.held or self.ball.sleeping:
             return True
-        # 마찰을 끈 수업 모델에서는 공이 영원히 멈추지 않으므로 비교 시연을 위해 언제든 허용
-        return not self.contact_model.enabled
+        return not self.contact_model.enabled     # 마찰 OFF(수업 모델)면 비교 시연을 위해 언제든
 
     def launch_velocity(self):
-        # 새총처럼: 당긴 방향의 반대로 날아간다
         pull = to_world(self.drag_start) - to_world(self.drag_now)
         v = pull * POWER
         speed = v.magnitude()
@@ -129,13 +140,21 @@ class Game:
     def shoot(self):
         v = self.launch_velocity()
         if v.magnitude() < 5:
-            return                                  # 거의 안 당겼으면 무시
+            return
         self.last_shot_pos = Vector2D(self.ball.center.x, self.ball.center.y)
         self.ball.held = False
-        self.ball.sleeping = False                  # 멈춤 상태를 풀고 다시 물리 계산에 넣는다
+        self.ball.sleeping = False
         self.ball.still_time = 0.0
         self.ball.velocity = v
         self.strokes += 1
+        self.air_time = 0.0
+        self.sounds.play("hit", v.magnitude() / MAX_SPEED + 0.3)
+
+    def next_stage(self):
+        if self.stage_index + 1 < len(STAGES):
+            self.load_stage(self.stage_index + 1)
+        else:
+            self.state = "course"
 
     def handle_events(self):
         for event in pygame.event.get():
@@ -143,20 +162,41 @@ class Game:
                 return False
             if event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE:
-                    return False
-                if event.key == pygame.K_r:
-                    self.load_stage(self.stage_index)
-                if event.key in (pygame.K_1, pygame.K_2, pygame.K_3):
-                    self.load_stage(event.key - pygame.K_1)
-                if event.key == pygame.K_n and self.holed:
-                    self.load_stage((self.stage_index + 1) % len(STAGES))
+                    if self.state == "title":
+                        return False
+                    self.state = "title"
+                    continue
+                if event.key == pygame.K_m:
+                    self.sounds.muted = not self.sounds.muted
                 if event.key == pygame.K_f:
                     # 마찰 켜기/끄기. 이미 멈춘 공은 그대로 두고, 다음 움직임부터 적용된다
                     self.contact_model.enabled = not self.contact_model.enabled
-            if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1 and self.can_shoot():
-                self.dragging = True
-                self.drag_start = event.pos
-                self.drag_now = event.pos
+                    self.sounds.play("click")
+                if event.key in (pygame.K_1, pygame.K_2, pygame.K_3):
+                    self.load_stage(event.key - pygame.K_1)
+                if self.state == "title" and event.key in (pygame.K_RETURN, pygame.K_SPACE):
+                    self.scores = [None] * len(STAGES)
+                    self.load_stage(0)
+                elif event.key == pygame.K_r and self.state in ("play", "clear"):
+                    self.load_stage(self.stage_index)
+                elif event.key in (pygame.K_n, pygame.K_RETURN, pygame.K_SPACE) and self.state == "clear":
+                    self.next_stage()
+                elif event.key in (pygame.K_RETURN, pygame.K_SPACE) and self.state == "course":
+                    self.state = "title"
+            if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                if self.state == "title":
+                    self.click_title(event.pos)
+                    continue
+                if self.state == "clear" and self.clear_time > 0.6:
+                    self.next_stage()
+                    continue
+                if self.state == "course":
+                    self.state = "title"
+                    continue
+                if self.can_shoot():
+                    self.dragging = True
+                    self.drag_start = event.pos
+                    self.drag_now = event.pos
             if event.type == pygame.MOUSEMOTION and self.dragging:
                 self.drag_now = event.pos
             if event.type == pygame.MOUSEBUTTONUP and event.button == 1 and self.dragging:
@@ -165,129 +205,293 @@ class Game:
                 self.shoot()
         return True
 
+    def title_buttons(self):
+        w, h, gap = 200, 92, 24
+        x0 = WIDTH / 2 - (3 * w + 2 * gap) / 2
+        return [pygame.Rect(int(x0 + i * (w + gap)), 500, w, h) for i in range(3)]
+
+    def click_title(self, pos):
+        for i, r in enumerate(self.title_buttons()):
+            if r.collidepoint(pos):
+                self.sounds.play("click")
+                self.scores = [None] * len(STAGES)
+                self.load_stage(i)
+                return
+
     # ---------- 규칙 ----------
     def check_out_of_bounds(self):
         center = Vector2D(WIDTH / 2, HEIGHT / 2)
         if Vector2D.distance(self.ball.center, center) > OUT_DISTANCE:
-            # 벌타 +1, 직전 샷 위치에서 다시
-            self.strokes += 1
+            self.strokes += 1                       # 벌타 +1, 직전 샷 위치에서 다시
             self.ball = make_ball(self.last_shot_pos)
             self.world.bodies = [self.ball]
             self.trail = []
+            self.sounds.play("ob")
+            self.popups.append(["OB  +1타", (WIDTH / 2, HEIGHT / 2 - 60), 1.5, vis.RED])
 
-    # ---------- 진행 ----------
     def check_hole(self):
         if not self.holed and is_holed(self.ball, self.stage):
             self.holed = True
             self.ball.held = True                   # 홀에 들어간 공은 물리 계산에서 뺀다
             self.ball.velocity = Vector2D(0, 0)
             self.ball.angular_velocity = 0
+            pos = to_screen(self.ball.center)
+            self.particles.burst(pos, 90, None, speed=320, life=1.4, size=4, gravity=260,
+                                 spread=[vis.GOLD, vis.RED, (120, 200, 255), vis.GREEN, vis.WHITE])
+            self.sounds.play("hole")
+            i = self.stage_index
+            self.scores[i] = self.strokes
+            if self.best[i] is None or self.strokes < self.best[i]:
+                self.best[i] = self.strokes
+            self.clear_time = 0.0
 
+    # ---------- 진행 ----------
     def update(self):
+        dt = 1 / RENDER_FPS
+        self.time += dt
+        self.particles.update(dt)
+        for p in self.popups:
+            p[2] -= dt
+        self.popups = [p for p in self.popups if p[2] > 0]
+        if self.state == "title":
+            return
+        if self.holed:
+            self.clear_time += dt
+            if self.state == "play" and self.clear_time > 1.2:
+                self.state = "clear"
+            return
+        was_touching = id(self.ball) in self.world.touching
+        speed_before = self.ball.velocity.magnitude()
         for _ in range(SUBSTEPS):
             self.world.step(DT)
             self.check_hole()
             if self.holed:
                 break
+        touching = id(self.ball) in self.world.touching
         if not self.ball.held:
-            self.trail.append((self.ball.center.x, self.ball.center.y))
+            if touching:
+                if not was_touching and self.air_time > 0.15 and speed_before > 40:
+                    for p in self.world.contact_points[:1]:
+                        self.particles.burst(to_screen(p), int(min(30, speed_before / 8)), (200, 190, 170),
+                                             speed=min(160, speed_before * 0.5), life=0.6, size=3)
+                    self.sounds.play("land", speed_before / 300)
+                self.air_time = 0.0
+            else:
+                self.air_time += dt
+            self.trail.append(to_screen(self.ball.center))
             self.trail = self.trail[-TRAIL_LENGTH:]
         self.check_out_of_bounds()
 
     def ball_state(self):
-        """화면 표시용 공 상태: 미끄러짐 / 구름 / 공중 / 멈춤"""
         b = self.ball
         if self.holed:
-            return f"홀인! {self.strokes}타 — N: 다음 스테이지, R: 다시"
+            return "홀인!"
         if b.held:
-            return "발사 대기 — 드래그해서 치세요"
+            return "공을 드래그해서 치세요"
         if b.sleeping:
-            return "멈춤 — 다음 샷 가능"
+            return "멈춤 — 다음 샷!"
         if id(b) not in self.world.touching:
             return "날아가는 중"
         if not self.contact_model.enabled:
             return "미끄러짐 (마찰 없음 → 멈추지 않음)"
         if b.slip_speed > 2:
             return "미끄러짐 → 마찰이 회전을 거는 중"
-        return "구름 (v = ω×R) → 구름 저항으로 느려지는 중"
+        return "구름 (v = ω×R) → 서서히 멈추는 중"
 
     # ---------- 그리기 ----------
-    def draw_dashed_line(self, start, end, color, dash=8):
-        sx, sy = start
-        ex, ey = end
-        length = math.hypot(ex - sx, ey - sy)
-        if length < 1:
-            return
-        steps = int(length // dash)
-        for i in range(0, steps, 2):
-            a = i / steps
-            b = min((i + 1) / steps, 1)
-            pygame.draw.line(self.screen, color,
-                             (sx + (ex - sx) * a, sy + (ey - sy) * a),
-                             (sx + (ex - sx) * b, sy + (ey - sy) * b), 2)
-
-    def draw(self):
+    def draw_world(self):
         s = self.screen
-        s.fill(BG)
-
-        for planet in self.world.planets:
-            pygame.draw.circle(s, PLANET, to_screen(planet.center), int(planet.radius))
-            pygame.draw.circle(s, PLANET_EDGE, to_screen(planet.center), int(planet.radius), 2)
-
+        s.blit(self.background, (0, 0))
+        vis.draw_twinkles(s, self.twinkles, self.time)
+        for planet, img in zip(self.world.planets, self.planet_images):
+            c = to_screen(planet.center)
+            s.blit(img, (c[0] - img.get_width() // 2, c[1] - img.get_height() // 2))
         for board in self.world.obstacles:
-            color = ICE if getattr(board, "kind", "") == "ice" else ROUGH
             pts = [to_screen(v) for v in board.get_vertices()]
-            pygame.draw.polygon(s, color, pts)
-            label = "얼음 μ≈0" if color == ICE else f"거친 판 μ={board.static_friction}"
-            mid = board.center
-            s.blit(self.small.render(label, True, color), to_screen(mid + Vector2D(-30, -22)))
-
-        # 홀 (공이 홀 위에서 충분히 느려야 홀인 — game/rules.py)
+            kind = getattr(board, "kind", "rough")
+            label = "얼음  μ ≈ 0" if kind == "ice" else f"거친 판  μ = {board.static_friction}"
+            vis.draw_board(s, pts, kind, self.small, label)
         hole = self.stage["hole"]
-        hp = self.stage["hole_planet"]
-        out = (hole - hp.center).normalize()
-        pygame.draw.circle(s, (0, 0, 0), to_screen(hole), 11)
-        pygame.draw.line(s, FLAG, to_screen(hole), to_screen(hole + out * 40), 2)
-        tip = hole + out * 40
-        side = Vector2D(-out.y, out.x)
-        pygame.draw.polygon(s, FLAG, [to_screen(tip), to_screen(tip - out * 12 + side * 16),
-                                      to_screen(tip - out * 12)])
+        out = (hole - self.stage["hole_planet"].center).normalize()
+        vis.draw_hole(s, hole, out, self.time, to_screen)
 
-        if len(self.trail) > 1:
-            pygame.draw.lines(s, TRAIL, False, [to_screen(p) for p in self.trail], 1)
+        # 궤적: 오래된 점일수록 옅게
+        n = len(self.trail)
+        for i in range(0, n, 3):
+            a = (i + 1) / n
+            col = vis.lerp_color((40, 40, 80), (170, 190, 255), a)
+            pygame.draw.circle(s, col, self.trail[i], 1 if a < 0.6 else 2)
 
-        # 공 + 회전 표시선 (공이 돌면 빨간 선이 같이 돈다)
-        c = self.ball.center
-        r = self.ball.radius
-        pygame.draw.circle(s, BALL, to_screen(c), r)
-        edge = c + Vector2D(math.cos(self.ball.angle), math.sin(self.ball.angle)) * r
-        pygame.draw.line(s, SPIN_LINE, to_screen(c), to_screen(edge), 2)
-
-        for p in self.world.contact_points:
-            pygame.draw.circle(s, CONTACT, to_screen(p), 3)
+        # 멈춰서 칠 수 있을 때 공 주위에 맥박 치는 고리
+        bp = to_screen(self.ball.center)
+        if self.can_shoot() and not self.dragging:
+            r = int(self.ball.radius + 6 + 3 * math.sin(self.time * 5))
+            pygame.draw.circle(s, vis.GOLD, bp, r, 2)
 
         if self.dragging and self.drag_start and self.drag_now:
-            v = self.launch_velocity()
-            end = c + v * 0.35
-            self.draw_dashed_line(to_screen(c), to_screen(end), AIM)
+            self.draw_aim(bp)
+        if not self.holed:
+            vis.draw_ball(s, bp, int(self.ball.radius), self.ball.angle)
+        for p in self.world.contact_points:
+            pygame.draw.circle(s, (90, 255, 140), to_screen(p), 2)
+        self.particles.draw(s)
 
+    def draw_aim(self, bp):
+        s = self.screen
+        v = self.launch_velocity()
+        t = v.magnitude() / MAX_SPEED
+        col = vis.power_color(t)
+        d = v.normalize() if v.magnitude() > 0 else Vector2D(0, 0)
+        length = 30 + 170 * t
+        for k in range(1, 12):
+            u = k / 11
+            p = self.ball.center + d * (length * u)
+            pygame.draw.circle(s, col, to_screen(p), max(1, int(4 - 2.5 * u)))
+        # 당긴 고무줄
+        pygame.draw.line(s, (200, 200, 220), bp, self.drag_now, 1)
+        # 파워 게이지
+        x, y = bp[0] - 40, bp[1] + 22
+        vis.bar(s, (x, y, 80, 8), t, 1.0, col)
+        vis.text(s, self.small, f"파워 {int(t * 100)}%", (bp[0], y + 12), col, anchor="midtop")
+
+    def draw_hud(self):
+        s = self.screen
+        i = self.stage_index
+        vis.panel(s, (12, 12, 300, 66))
+        vis.text(s, self.mid, f"STAGE {i + 1}", (26, 18), vis.GOLD)
+        vis.text(s, self.small, self.stage["name"].split(". ", 1)[-1], (140, 25), vis.MUTED)
+        vis.text(s, self.font, f"PAR {PARS[i]}", (26, 47))
+        vis.text(s, self.font, f"타수 {self.strokes}", (130, 47), vis.WHITE)
+
+        on = self.contact_model.enabled
+        label = "마찰 ON" if on else "마찰 OFF · 수업 모델"
+        col = vis.GREEN if on else vis.RED
+        img = self.font.render(label, True, (15, 15, 20))
+        w = img.get_width() + 28
+        pygame.draw.rect(s, col, (WIDTH - w - 14, 16, w, 32), border_radius=16)
+        s.blit(img, (WIDTH - w - 14 + 14, 16 + (32 - img.get_height()) // 2))
+        vis.text(s, self.small, "F 키로 바꾸기", (WIDTH - 16, 52), vis.MUTED, anchor="topright")
+
+        # 물리 패널: 공 속도 v 와 ω×R 을 막대로 — 두 막대가 같아지면 '구름'
+        x, y = 12, HEIGHT - 118
+        vis.panel(s, (x, y, 360, 86))
         speed = self.ball.velocity.magnitude()
-        spin_speed = abs(self.ball.angular_velocity) * self.ball.radius     # ω × 반지름
-        if self.contact_model.enabled:
-            friction_text = "마찰: 켜짐 (F로 끄기)"
-        else:
-            friction_text = "마찰: 꺼짐 — 수업 모델 (F로 켜기)"
-        lines = [
-            f"{self.stage['name']}    타수: {self.strokes}",
-            friction_text,
-            f"공 속도 v: {speed:6.1f} px/s    회전 × 반지름 (ω×R): {spin_speed:6.1f} px/s",
-            f"상태: {self.ball_state()}",
-        ]
-        for i, text in enumerate(lines):
-            s.blit(self.font.render(text, True, TEXT), (16, 12 + i * 26))
-        help_text = "드래그: 당겼다 놓아 발사   F: 마찰 켜기/끄기   1~3: 스테이지   R: 다시 시작   ESC: 종료"
-        s.blit(self.small.render(help_text, True, (160, 160, 170)), (16, HEIGHT - 26))
+        spin = abs(self.ball.angular_velocity) * self.ball.radius
+        top = 250
+        vis.text(s, self.small, "공 속도 v", (x + 14, y + 10), vis.TEXT, shadow=False)
+        vis.bar(s, (x + 110, y + 13, 170, 10), speed, top, (120, 180, 255))
+        vis.text(s, self.small, f"{speed:5.0f}", (x + 340, y + 8), vis.MUTED, anchor="topright", shadow=False)
+        vis.text(s, self.small, "회전 ω×R", (x + 14, y + 32), vis.TEXT, shadow=False)
+        vis.bar(s, (x + 110, y + 35, 170, 10), spin, top, (255, 130, 110))
+        vis.text(s, self.small, f"{spin:5.0f}", (x + 340, y + 30), vis.MUTED, anchor="topright", shadow=False)
+        vis.text(s, self.small, self.ball_state(), (x + 14, y + 56), vis.GOLD, shadow=False)
 
+        help_text = "드래그: 당겼다 놓기   F: 마찰   R: 다시   1~3: 스테이지   M: 소리   ESC: 타이틀"
+        vis.text(s, self.small, help_text, (WIDTH - 12, HEIGHT - 22), (130, 135, 160), anchor="topright",
+                 shadow=False)
+
+        for msg, pos, life, col in self.popups:
+            img = self.big.render(msg, True, col)
+            img.set_alpha(int(255 * min(1.0, life)))
+            s.blit(img, img.get_rect(center=(pos[0], pos[1] - (1.5 - life) * 30)))
+
+        if self.holed and self.state == "play":
+            k = min(1.0, self.clear_time / 0.3)
+            scale = 0.5 + 0.7 * k - 0.2 * max(0.0, k - 0.8) * 5
+            img = self.huge.render("홀인!", True, vis.GOLD)
+            img = pygame.transform.rotozoom(img, 0, max(0.1, scale))
+            s.blit(img, img.get_rect(center=(WIDTH / 2, HEIGHT / 2 - 40)))
+
+    def draw_clear(self):
+        s = self.screen
+        shade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+        shade.fill((0, 0, 0, 120))
+        s.blit(shade, (0, 0))
+        r = pygame.Rect(0, 0, 440, 280)
+        r.center = (WIDTH // 2, HEIGHT // 2)
+        vis.panel(s, r, alpha=230, radius=18, border=vis.GOLD)
+        i = self.stage_index
+        vis.text(s, self.mid, f"STAGE {i + 1} 클리어", (r.centerx, r.y + 26), vis.MUTED, anchor="midtop")
+        vis.text(s, self.huge, score_name(self.strokes, PARS[i]), (r.centerx, r.y + 64), vis.GOLD,
+                 anchor="midtop")
+        vis.text(s, self.font, f"{self.strokes}타  (PAR {PARS[i]})", (r.centerx, r.y + 170), anchor="midtop")
+        nxt = "다음 스테이지 ▶" if i + 1 < len(STAGES) else "스코어카드 보기 ▶"
+        vis.text(s, self.font, f"클릭 / N : {nxt}      R : 다시", (r.centerx, r.y + 222), vis.GREEN,
+                 anchor="midtop")
+
+    def draw_course(self):
+        s = self.screen
+        s.blit(self.background, (0, 0))
+        vis.draw_twinkles(s, self.twinkles, self.time)
+        self.particles.draw(s)
+        vis.text(s, self.big, "코스 완료!", (WIDTH / 2, 110), vis.GOLD, anchor="center")
+        r = pygame.Rect(0, 0, 560, 250)
+        r.center = (WIDTH // 2, 330)
+        vis.panel(s, r, alpha=220, radius=18)
+        cols = [r.x + 60, r.x + 220, r.x + 330, r.x + 450]
+        for c, h in zip(cols, ["스테이지", "PAR", "타수", "결과"]):
+            vis.text(s, self.font, h, (c, r.y + 24), vis.MUTED)
+        total = 0
+        for i in range(len(STAGES)):
+            y = r.y + 70 + i * 44
+            sc = self.scores[i]
+            vis.text(s, self.font, STAGES[i]().get("name").split(" (")[0], (cols[0], y))
+            vis.text(s, self.font, str(PARS[i]), (cols[1], y))
+            vis.text(s, self.font, "-" if sc is None else str(sc), (cols[2], y), vis.WHITE)
+            vis.text(s, self.font, "-" if sc is None else score_name(sc, PARS[i]), (cols[3], y), vis.GOLD)
+            total += sc or 0
+        par_total = sum(PARS)
+        diff = total - par_total
+        vis.text(s, self.mid, f"합계 {total}타  (PAR {par_total}, {diff:+d})", (WIDTH / 2, r.bottom + 40),
+                 vis.WHITE, anchor="center")
+        vis.text(s, self.font, "클릭 / Enter : 타이틀로", (WIDTH / 2, r.bottom + 90), vis.MUTED, anchor="center")
+        if int(self.time * 3) % 2 == 0 and len(self.particles.items) < 60:
+            self.particles.burst((WIDTH * (0.2 + 0.6 * (math.sin(self.time * 1.7) * 0.5 + 0.5)), 90), 20, None,
+                                 speed=240, life=1.3, size=3, gravity=200,
+                                 spread=[vis.GOLD, vis.RED, (120, 200, 255), vis.GREEN])
+
+    def draw_title(self):
+        s = self.screen
+        s.blit(self.background, (0, 0))
+        vis.draw_twinkles(s, self.twinkles, self.time)
+        cx, cy = WIDTH // 2, 300
+        img = self.title_planet
+        s.blit(img, (cx - img.get_width() // 2, cy - img.get_height() // 2 + 20))
+        # 행성 주위를 도는 공
+        a = self.time * 1.3
+        bx, by = cx + math.cos(a) * 190, cy + 20 + math.sin(a) * 70
+        for k in range(1, 18):
+            aa = a - k * 0.06
+            pygame.draw.circle(s, vis.lerp_color((40, 40, 90), (170, 190, 255), 1 - k / 18),
+                               (int(cx + math.cos(aa) * 190), int(cy + 20 + math.sin(aa) * 70)), 2)
+        vis.draw_ball(s, (int(bx), int(by)), 10, -a * 3)
+        vis.text(s, self.huge, "GRAVITY GOLF", (cx, 110), vis.GOLD, anchor="center")
+        vis.text(s, self.font, "행성의 중력으로 휘어 치고, 마찰로 굴러 멈추는 우주 골프", (cx, 170), vis.TEXT,
+                 anchor="center")
+        mouse = pygame.mouse.get_pos()
+        for i, r in enumerate(self.title_buttons()):
+            hover = r.collidepoint(mouse)
+            vis.panel(s, r, alpha=230 if hover else 190, radius=14, border=vis.GOLD if hover else (70, 80, 120))
+            vis.text(s, self.mid, f"STAGE {i + 1}", (r.centerx, r.y + 14), vis.GOLD, anchor="midtop")
+            vis.text(s, self.small, STAGES[i]().get("name").split(". ", 1)[-1], (r.centerx, r.y + 46), vis.TEXT,
+                     anchor="midtop")
+            best = self.best[i]
+            vis.text(s, self.small, f"PAR {PARS[i]}" + ("" if best is None else f"  ·  최고 {best}타"),
+                     (r.centerx, r.y + 66), vis.MUTED, anchor="midtop")
+        vis.text(s, self.font, "스테이지를 클릭하거나 Enter로 시작", (cx, 625), vis.MUTED, anchor="center")
+        vis.text(s, self.small, "SWCON211 게임프로그래밍입문 텀프로젝트 · 신상용", (cx, 670), (110, 115, 140),
+                 anchor="center")
+
+    def draw(self):
+        if self.state == "title":
+            self.draw_title()
+        elif self.state == "course":
+            self.draw_course()
+        else:
+            self.draw_world()
+            self.draw_hud()
+            if self.state == "clear":
+                self.draw_clear()
         pygame.display.flip()
 
     def run(self):

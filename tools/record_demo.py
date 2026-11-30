@@ -41,13 +41,13 @@ class Recorder:
     def frame(self, draw_game=True):
         g = self.game
         if draw_game:
-            g.draw()
+            g.draw()          # 게임 화면 (타이틀·플레이·결과창 모두)
         if self.caption:
             bar = pygame.Surface((gm.WIDTH, 44), pygame.SRCALPHA)
             bar.fill((0, 0, 0, 190))
-            g.screen.blit(bar, (0, gm.HEIGHT - 84))
+            g.screen.blit(bar, (0, gm.HEIGHT - 172))
             text = self.caption_font.render(self.caption, True, (255, 230, 120))
-            g.screen.blit(text, ((gm.WIDTH - text.get_width()) // 2, gm.HEIGHT - 76))
+            g.screen.blit(text, ((gm.WIDTH - text.get_width()) // 2, gm.HEIGHT - 164))
         self.proc.stdin.write(pygame.image.tostring(g.screen, "RGB"))
 
     def title(self, lines, seconds):
@@ -66,7 +66,9 @@ class Recorder:
             g.update()
             self.frame()
             if stop_when_done and (g.holed or g.ball.sleeping) and i > 0:
-                for _ in range(int(1.5 * FPS)):    # 결과 화면을 1.5초 더 보여준다
+                hold = 3.0 if g.holed else 1.5     # 홀인이면 결과창까지 보여준다
+                for _ in range(int(hold * FPS)):
+                    g.update()
                     self.frame()
                 return
 
@@ -81,6 +83,7 @@ class Recorder:
             self.frame()
         g.dragging = False
         g.shoot()
+        g.ball.velocity = Vector2D(vx, vy)   # 화면 픽셀 반올림 오차 없이 정확히 같은 샷
 
     def close(self):
         self.proc.stdin.close()
@@ -91,8 +94,11 @@ def main():
     out = sys.argv[1] if len(sys.argv) > 1 else "demo.mp4"
     r = Recorder(out)
     g = r.game
-    r.title([("Gravity Golf", True), ("물리 엔진 기능: 마찰 충격량 · 스핀과 구름 · 멈춤 처리", False),
-             ("SWCON211 게임프로그래밍입문 텀프로젝트 — 신상용 2018102200", False)], 3)
+    g.state = "title"
+    r.caption = ""
+    for _ in range(int(3.5 * FPS)):
+        g.update()
+        r.frame()
 
     g.load_stage(0)
     g.contact_model.enabled = False
@@ -122,6 +128,10 @@ def main():
     r.play(16, stop_when_done=True)
 
     r.caption = ""
+    g.state = "course"
+    for _ in range(int(3 * FPS)):
+        g.update()
+        r.frame()
     r.title([("마찰이 있어야 공이 멈추고, 골프가 성립한다", True),
              ("github.com/shinshiott/GravityGolf", False)], 3)
     r.close()
