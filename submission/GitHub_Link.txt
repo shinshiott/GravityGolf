@@ -1,0 +1,4 @@
+GitHub: https://github.com/shinshiott/GravityGolf
+
+실행: GravityGolf.exe 더블클릭 (압축을 먼저 푼 뒤)
+코드 실행: Code 폴더에서 run_game.bat 또는 python main.py

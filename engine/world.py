@@ -9,6 +9,7 @@
     3) 행성과 공을 구분해 저장 (행성은 움직이지 않고 중력을 만든다).
     4) [세션 2] 충돌 응답에 마찰·멈춤 처리(engine/friction.py의 ContactModel)를 연결.
        contact_model.enabled = False 이면 세션 1(수업 모델)과 똑같이 동작한다.
+    5) [세션 3] obstacles: 중력은 없고 부딪히기만 하는 고정 물체(스테이지 3의 경사판).
 
 충돌 판정·법선 충격량(engine/collision.py)은 실습 정답 코드를 그대로 쓴다.
 """
@@ -24,8 +25,10 @@ def is_frozen(body):
 
 
 class World:
-    def __init__(self, planets: list[Planet], bodies: list[Body], contact_model: ContactModel = None):
+    def __init__(self, planets: list[Planet], bodies: list[Body], contact_model: ContactModel = None,
+                 obstacles: list[Body] = None):
         self.planets = planets            # 움직이지 않는 행성들 (중력을 만든다)
+        self.obstacles = obstacles or []  # 움직이지 않고 중력도 없는 판 (부딪히기만 한다)
         self.bodies = bodies              # 움직이는 물체들 (지금은 공 하나)
         self.contact_model = contact_model or ContactModel()
         self.contact_points = []          # 이번 프레임에 생긴 접점 (화면에 초록 점으로 표시)
@@ -48,7 +51,7 @@ class World:
     def handle_collisions(self):
         self.contact_points = []
         self.touching = set()
-        everything = self.planets + self.bodies
+        everything = self.planets + self.obstacles + self.bodies
         for i in range(len(everything) - 1):
             for j in range(i + 1, len(everything)):
                 a, b = everything[i], everything[j]

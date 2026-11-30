@@ -10,7 +10,17 @@
 ## 조작
 - 마우스 드래그: 당겼다 놓아 발사 (공이 멈췄을 때만)
 - `F`: 마찰 켜기/끄기 (끄면 수업 모델 — 공이 멈추지 않고 영원히 미끄러짐)
-- `R`: 다시 시작, `ESC`: 종료
+- `1`/`2`/`3`: 스테이지 선택, `N`: 홀인 후 다음 스테이지, `R`: 다시 시작, `ESC`: 종료
+
+## 규칙
+- 홀 바로 위에서 공이 충분히 느릴 때(90 px/s 미만)만 홀인. 빠르게 지나가면 실패
+- 화면 밖으로 멀리 나가면 벌타 +1, 직전 샷 위치에서 다시
+- 스테이지: 1. 한 행성 / 2. 두 행성(중력으로 휘는 궤도) / 3. 경사판(얼음 μ≈0 → 거친 판 μ=0.9)
+
+## 실험 · 제출물
+- `python experiment.py` → `results/` 에 조건 A~D 표(`experiment_table.md`)와 그래프 2개
+- `tools/record_demo.py` → 실행 영상 자동 녹화 (ffmpeg 필요) → `submission/GravityGolf_demo.mp4`
+- `make_submission.bat` 더블클릭 → exe 빌드(PyInstaller) + 제출용 zip(`GravityGolf_2018102200.zip`)
 
 ## 폴더 구조
 | 경로 | 내용 | 출처 |
@@ -22,8 +32,10 @@
 | `engine/gravity.py` | 행성 중심 방향 중력 | 내 구현 |
 | `engine/world.py` | 한 프레임 진행 | Practice 05 scene.py + 수정 |
 | `game/main.py` | 화면·입력·골프 규칙 | 내 구현 |
-| `game/stages.py` | 스테이지 배치 | 내 구현 |
-| `reference/practice05_original/` | 수업 실습 정답 코드 원본 (비교용, 실행에 안 씀) | Practice 05 |
+| `game/stages.py` | 스테이지 1~3 배치 (경사판 포함) | 내 구현 |
+| `game/rules.py` | 홀인 판정 | 내 구현 |
+| `experiment.py` | 조건 A~D 비교 실험 → 표·그래프 | 내 구현 |
+| `tools/record_demo.py` | 실행 영상 자동 녹화 | 보조 도구 |
 
 ## 실습 코드에서 고친 점
 1. 중력에 질량을 곱하던 것 → 가속도만 더함 (`engine/gravity.py`, `engine/world.py`)

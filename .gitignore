@@ -1,2 +1,7 @@
 __pycache__/
 *.pyc
+build/
+dist/
+_zip/
+*.spec
+GravityGolf_2018102200.zip

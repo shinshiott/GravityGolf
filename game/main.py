@@ -5,6 +5,7 @@ Gravity Golf — Pygame 화면, 입력, 골프 규칙  —  [내 구현]
     마우스 드래그 : 공에서 뒤로 당겼다 놓으면 반대 방향으로 발사 (새총처럼)
     F            : 마찰 켜기/끄기 (끄면 수업 모델 = 세션 1처럼 영원히 미끄러짐)
     R            : 스테이지 다시 시작
+    1 / 2 / 3    : 스테이지 선택,  N : 홀인 후 다음 스테이지
     ESC          : 종료
 
 실습 main.py에서 고친 점
@@ -16,6 +17,9 @@ Gravity Golf — Pygame 화면, 입력, 골프 규칙  —  [내 구현]
 세션 2 상태
     engine/friction.py 의 마찰·구름·멈춤 처리가 연결됐다. 공이 '멈춤' 판정을 받아야 다음 샷을 칠 수 있다.
     F 로 마찰을 끄면 공이 멈추지 않으므로, 그때만 움직이는 중에도 칠 수 있게 했다(비교 시연용).
+
+세션 3 추가
+    홀인 판정(game/rules.py: 홀 바로 위 + 충분히 느릴 때만), 타수·벌타, 스테이지 1~3, 경사판 그리기.
 """
 import math
 import sys
@@ -25,6 +29,7 @@ import pygame
 from components.vector import Vector2D
 from engine.friction import ContactModel
 from engine.world import World
+from game.rules import is_holed
 from game.stages import STAGES, make_ball
 
 WIDTH, HEIGHT = 1000, 700
@@ -48,6 +53,8 @@ AIM = (200, 200, 200)
 CONTACT = (60, 220, 90)
 TEXT = (230, 230, 230)
 FLAG = (240, 200, 60)
+ICE = (170, 225, 245)
+ROUGH = (150, 105, 60)
 
 
 def to_screen(v):
@@ -61,6 +68,11 @@ def to_world(p):
 
 def load_font(size):
     # 한글이 나오는 글꼴을 순서대로 찾는다 (윈도우: 맑은 고딕)
+    # exe(PyInstaller)에서도 확실히 되도록 윈도우 글꼴 파일 경로를 먼저 직접 확인한다
+    import os
+    for path in [r"C:\Windows\Fonts\malgun.ttf", r"C:\Windows\Fonts\gulim.ttc"]:
+        if os.path.exists(path):
+            return pygame.font.Font(path, size)
     for name in ["malgungothic", "applesdgothicneo", "nanumgothic", "notosanscjkkr"]:
         path = pygame.font.match_font(name)
         if path:
@@ -85,8 +97,10 @@ class Game:
         self.stage_index = index
         self.stage = STAGES[index]()
         self.ball = make_ball(self.stage["start"])
-        self.world = World(self.stage["planets"], [self.ball], self.contact_model)
+        self.world = World(self.stage["planets"], [self.ball], self.contact_model,
+                           self.stage["obstacles"])
         self.strokes = 0
+        self.holed = False
         self.last_shot_pos = self.stage["start"]
         self.trail = []
         self.dragging = False
@@ -95,6 +109,8 @@ class Game:
 
     # ---------- 입력 ----------
     def can_shoot(self):
+        if self.holed:
+            return False
         # 공이 티 위에 있거나(held) 멈춤 판정을 받았을 때(sleeping)만 칠 수 있다.
         if self.ball.held or self.ball.sleeping:
             return True
@@ -130,6 +146,10 @@ class Game:
                     return False
                 if event.key == pygame.K_r:
                     self.load_stage(self.stage_index)
+                if event.key in (pygame.K_1, pygame.K_2, pygame.K_3):
+                    self.load_stage(event.key - pygame.K_1)
+                if event.key == pygame.K_n and self.holed:
+                    self.load_stage((self.stage_index + 1) % len(STAGES))
                 if event.key == pygame.K_f:
                     # 마찰 켜기/끄기. 이미 멈춘 공은 그대로 두고, 다음 움직임부터 적용된다
                     self.contact_model.enabled = not self.contact_model.enabled
@@ -156,9 +176,19 @@ class Game:
             self.trail = []
 
     # ---------- 진행 ----------
+    def check_hole(self):
+        if not self.holed and is_holed(self.ball, self.stage):
+            self.holed = True
+            self.ball.held = True                   # 홀에 들어간 공은 물리 계산에서 뺀다
+            self.ball.velocity = Vector2D(0, 0)
+            self.ball.angular_velocity = 0
+
     def update(self):
         for _ in range(SUBSTEPS):
             self.world.step(DT)
+            self.check_hole()
+            if self.holed:
+                break
         if not self.ball.held:
             self.trail.append((self.ball.center.x, self.ball.center.y))
             self.trail = self.trail[-TRAIL_LENGTH:]
@@ -167,6 +197,8 @@ class Game:
     def ball_state(self):
         """화면 표시용 공 상태: 미끄러짐 / 구름 / 공중 / 멈춤"""
         b = self.ball
+        if self.holed:
+            return f"홀인! {self.strokes}타 — N: 다음 스테이지, R: 다시"
         if b.held:
             return "발사 대기 — 드래그해서 치세요"
         if b.sleeping:
@@ -202,7 +234,15 @@ class Game:
             pygame.draw.circle(s, PLANET, to_screen(planet.center), int(planet.radius))
             pygame.draw.circle(s, PLANET_EDGE, to_screen(planet.center), int(planet.radius), 2)
 
-        # 홀 (세션 3에서 홀인 판정 추가)
+        for board in self.world.obstacles:
+            color = ICE if getattr(board, "kind", "") == "ice" else ROUGH
+            pts = [to_screen(v) for v in board.get_vertices()]
+            pygame.draw.polygon(s, color, pts)
+            label = "얼음 μ≈0" if color == ICE else f"거친 판 μ={board.static_friction}"
+            mid = board.center
+            s.blit(self.small.render(label, True, color), to_screen(mid + Vector2D(-30, -22)))
+
+        # 홀 (공이 홀 위에서 충분히 느려야 홀인 — game/rules.py)
         hole = self.stage["hole"]
         hp = self.stage["hole_planet"]
         out = (hole - hp.center).normalize()
@@ -245,7 +285,7 @@ class Game:
         ]
         for i, text in enumerate(lines):
             s.blit(self.font.render(text, True, TEXT), (16, 12 + i * 26))
-        help_text = "드래그: 당겼다 놓아 발사   F: 마찰 켜기/끄기   R: 다시 시작   ESC: 종료"
+        help_text = "드래그: 당겼다 놓아 발사   F: 마찰 켜기/끄기   1~3: 스테이지   R: 다시 시작   ESC: 종료"
         s.blit(self.small.render(help_text, True, (160, 160, 170)), (16, HEIGHT - 26))
 
         pygame.display.flip()
