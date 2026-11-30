@@ -1,94 +1,130 @@
 """
 스테이지 배치  —  [내 구현]
 
-좌표계: 실습 코드와 같이 "물리 좌표는 y가 위로 증가", 화면에 그릴 때만 뒤집는다.
-화면 크기 1000 x 700 기준.
+좌표계: 실습 코드와 같이 "물리 좌표는 y가 위로 증가", 화면에 그릴 때만 뒤집는다. 화면 1000 x 700.
+모든 행성은 화면 안에 통째로 들어오게 놓는다 (공이 화면 밖에서 멈춰 못 치는 일이 없도록).
 
 스테이지마다 돌려주는 값
-    planets   : 중력을 만드는 행성들 (움직이지 않는 원)
-    obstacles : 중력은 없고 부딪히기만 하는 고정 물체 (스테이지 3의 경사판)
-    start     : 공 출발 위치,  hole : 홀 위치(행성 표면),  hole_planet : 홀이 있는 행성
+    planets   : 중력을 만드는 행성들 (움직이지 않는 원, 행성마다 중력권·표면 재질이 있다)
+    obstacles : 중력은 없고 부딪히기만 하는 소행성(고정된 다각형)
+    start, hole, hole_planet, par, name
 
-스테이지 1. 한 행성   — 착지 후 표면을 따라 구르다 멈춤 (마찰 끄면 영원히 미끄러짐)
-스테이지 2. 두 행성   — 중력으로 휘는 궤도로 작은 행성에 착지 → 구름
-스테이지 3. 경사판    — 얼음판(μ≈0)에서는 회전 없이 미끄러지고, 거친 판(μ 큼)에 닿는 순간
-                        마찰이 회전을 걸어 '미끄럼 → 구름'으로 바뀐다
+표면 재질 = 마찰계수 (이 프로젝트의 핵심 기능 '마찰'을 스테이지 요소로 쓴다)
+    공과 행성의 μ는 곱의 제곱근으로 합쳐진다(engine/friction.py combine_friction).
+    공은 μs 0.5 / μk 0.35 이므로, 행성 값은 "원하는 합성값^2 / 공의 값" 으로 넣는다.
+        잔디  : 합성 0.5 / 0.35  (기본)
+        얼음  : 합성 0.05 / 0.03 → 회전이 거의 안 걸려 오래 미끄러진다
+        모래  : 합성 0.9 / 0.7   → 착지하자마자 붙잡혀 금방 구르고 멈춘다
+        암석달: 합성 0.5 / 0.35, 작고 중력이 약하다
 """
 import math
+import random
+
 from components.vector import Vector2D
-from engine.body import Circle, Rectangle
+from engine.body import Circle, Polygon
 from engine.gravity import Planet
 
 BALL_RADIUS = 8
+BALL_MU = (0.5, 0.35)
+
+MATERIALS = {
+    #  이름      합성 μs, μk    화면 표시
+    "grass": ((0.5, 0.35), "잔디"),
+    "ice":   ((0.05, 0.03), "얼음"),
+    "sand":  ((0.9, 0.7), "모래"),
+    "rock":  ((0.5, 0.35), "암석"),
+}
 
 
-def surface_point(planet: Planet, angle_deg: float, height: float = 0) -> Vector2D:
+def make_planet(x, y, radius, gravity, material="grass", field=2.3):
+    p = Planet(x, y, radius=radius, surface_gravity=gravity, bounce=0.5, field=field, material=material)
+    (ms, mk), _ = MATERIALS[material]
+    p.static_friction = ms * ms / BALL_MU[0]
+    p.dynamic_friction = mk * mk / BALL_MU[1]
+    p.mu_label = f"{MATERIALS[material][1]} μ {ms}"
+    return p
+
+
+def make_asteroid(x, y, size, seed):
+    """소행성: 중력 없는 고정 다각형. 볼록해야 SAT 충돌 판정이 맞으므로 반지름 흔들림을 작게 둔다."""
+    rnd = random.Random(seed)
+    n = 7
+    pts = []
+    for k in range(n):
+        a = k / n * math.tau + rnd.uniform(-0.12, 0.12)
+        r = size * rnd.uniform(0.9, 1.0)
+        pts.append((x + r * math.cos(a), y + r * math.sin(a)))
+    rock = Polygon(x, y, pts, bounce=0.6, name="Asteroid", is_static=True)
+    rock.angle = rnd.uniform(0, math.tau)
+    rock.kind = "asteroid"
+    return rock
+
+
+def surface_point(planet, angle_deg, height=0):
     """행성 중심에서 angle_deg 방향(0도=오른쪽, 90도=위)으로 표면 + height 위치."""
     a = math.radians(angle_deg)
     d = planet.radius + height
     return Vector2D(planet.center.x + d * math.cos(a), planet.center.y + d * math.sin(a))
 
 
-def make_board(x1, y1, x2, y2, thickness, mu_s, mu_k, kind):
-    """(x1,y1)→(x2,y2)를 윗면으로 하는 고정된 판(사각형). 판마다 마찰계수가 다르다."""
-    length = math.hypot(x2 - x1, y2 - y1)
-    angle = math.atan2(y2 - y1, x2 - x1)
-    # 윗면 가운데에서 두께 절반만큼 '아래(판의 법선 반대)'로 내린 곳이 판의 중심
-    nx, ny = -math.sin(angle), math.cos(angle)
-    cx = (x1 + x2) / 2 - nx * thickness / 2
-    cy = (y1 + y2) / 2 - ny * thickness / 2
-    board = Rectangle(cx, cy, length, thickness, bounce=0.3, name=kind, is_static=True)
-    board.angle = angle
-    board.static_friction = mu_s
-    board.dynamic_friction = mu_k
-    board.kind = kind              # 그리기 색 구분용: "ice" / "rough"
-    return board
+def stage(name, par, planets, start, hole, obstacles=()):
+    sp, sa = start
+    hp, ha = hole
+    return {
+        "name": name, "par": par, "planets": planets, "obstacles": list(obstacles),
+        "start": surface_point(planets[sp], sa, BALL_RADIUS),
+        "hole": surface_point(planets[hp], ha), "hole_planet": planets[hp],
+    }
 
 
 def stage_1():
-    """큰 행성 하나. 공은 꼭대기에서 출발, 홀은 정반대(맨 아래)."""
-    planet = Planet(500, 350, radius=150, surface_gravity=400, bounce=0.5)
-    return {
-        "name": "1. 한 행성",
-        "planets": [planet],
-        "obstacles": [],
-        "start": surface_point(planet, 90, BALL_RADIUS),   # 꼭대기 표면 위
-        "hole": surface_point(planet, 270),                # 맨 아래 표면
-        "hole_planet": planet,
-    }
+    """첫 홀: 큰 잔디 행성 하나. 꼭대기에서 출발, 홀은 정반대. (experiment.py가 이 스테이지를 쓴다)"""
+    p = make_planet(500, 350, 150, 400, "grass", field=2.4)
+    return stage("1. 첫 홀", 2, [p], (0, 90), (0, 270))
 
 
 def stage_2():
-    """두 행성. 왼쪽 큰 행성에서 쳐서 오른쪽 작은 행성의 홀로."""
-    big = Planet(250, 300, radius=120, surface_gravity=380, bounce=0.5)
-    small = Planet(760, 400, radius=80, surface_gravity=320, bounce=0.5)
-    return {
-        "name": "2. 두 행성",
-        "planets": [big, small],
-        "obstacles": [],
-        "start": surface_point(big, 60, BALL_RADIUS),
-        "hole": surface_point(small, 20),
-        "hole_planet": small,
-    }
+    """달까지: 중력권 사이 빈 우주를 직선으로 건너 작은 달에 착지"""
+    home = make_planet(250, 320, 110, 380, "grass", field=2.1)
+    moon = make_planet(770, 420, 70, 360, "rock", field=3.0)
+    return stage("2. 달까지", 3, [home, moon], (0, 60), (1, 100))
 
 
 def stage_3():
-    """행성 위에 떠 있는 경사판 두 장: 왼쪽은 얼음(미끄러움), 오른쪽은 거친 판."""
-    planet = Planet(500, 120, radius=170, surface_gravity=400, bounce=0.5)
-    # 왼쪽 위에서 오른쪽 아래로 내려가는 경사 (얼음 → 거친 판이 이어짐)
-    ice = make_board(250, 470, 500, 430, 14, mu_s=0.02, mu_k=0.01, kind="ice")
-    rough = make_board(500, 430, 700, 398, 14, mu_s=0.9, mu_k=0.7, kind="rough")
-    return {
-        "name": "3. 경사판 (얼음 → 거친 판)",
-        "planets": [planet],
-        "obstacles": [ice, rough],
-        "start": Vector2D(270, 470 - 3 + BALL_RADIUS),
-        "hole": surface_point(planet, 25),
-        "hole_planet": planet,
-    }
+    """얼음과 모래: 얼음 행성에선 공이 멈추지 않고 미끄러지고, 모래 행성은 공을 바로 붙잡는다"""
+    ice = make_planet(270, 300, 125, 380, "ice", field=2.0)
+    sand = make_planet(760, 330, 90, 380, "sand", field=2.3)
+    return stage("3. 얼음과 모래", 3, [ice, sand], (0, 80), (1, 140))
 
 
-STAGES = [stage_1, stage_2, stage_3]
+def stage_4():
+    """소행성대: 중력 없는 소행성 사이로 쳐서 건너편 행성에"""
+    home = make_planet(190, 230, 100, 380, "grass", field=2.0)
+    target = make_planet(810, 450, 80, 380, "sand", field=2.8)
+    rocks = [make_asteroid(470, 360, 34, 1), make_asteroid(575, 245, 28, 2),
+             make_asteroid(420, 535, 26, 3), make_asteroid(640, 470, 30, 4), make_asteroid(330, 430, 22, 5)]
+    return stage("4. 소행성대", 3, [home, target], (0, 70), (1, 160), rocks)
+
+
+def stage_5():
+    """슬링샷: 가운데 큰 행성의 중력권을 돌아, 그 뒤에 숨은 홀로"""
+    left = make_planet(130, 360, 65, 320, "rock", field=2.2)
+    mid = make_planet(500, 350, 125, 420, "grass", field=1.9)
+    right = make_planet(860, 350, 70, 380, "sand", field=2.9)
+    return stage("5. 슬링샷", 4, [left, mid, right], (0, 90), (2, 20))
+
+
+def stage_6():
+    """은하 투어: 얼음·모래·잔디·암석달 + 소행성을 모두 지나 작은 달의 홀로"""
+    start = make_planet(170, 500, 60, 340, "ice", field=2.2)
+    sand = make_planet(430, 220, 85, 380, "sand", field=2.0)
+    big = make_planet(720, 470, 100, 400, "grass", field=1.9)
+    moon = make_planet(890, 170, 48, 300, "rock", field=2.4)
+    rocks = [make_asteroid(310, 380, 28, 6), make_asteroid(600, 290, 24, 7), make_asteroid(560, 610, 22, 8)]
+    return stage("6. 은하 투어", 4, [start, sand, big, moon], (0, 60), (3, 150), rocks)
+
+
+STAGES = [stage_1, stage_2, stage_3, stage_4, stage_5, stage_6]
 
 
 def make_ball(position: Vector2D) -> Circle:

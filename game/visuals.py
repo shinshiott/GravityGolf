@@ -20,12 +20,13 @@ TEXT = (235, 238, 245)
 MUTED = (150, 158, 180)
 PANEL = (16, 20, 40, 190)
 
-# 행성 색: (밝은 쪽, 어두운 쪽, 잔디 테두리)
-PLANET_STYLES = [
-    ((120, 200, 140), (30, 80, 70), (150, 235, 150)),     # 초록 골프 행성
-    ((130, 160, 235), (35, 45, 110), (170, 200, 255)),    # 푸른 행성
-    ((235, 170, 120), (110, 50, 50), (255, 210, 150)),    # 붉은 사막 행성
-]
+# 행성 색: (밝은 쪽, 어두운 쪽, 표면 테두리) — 표면 재질(마찰)마다 다르게
+PLANET_STYLES = {
+    "grass": ((120, 200, 140), (30, 80, 70), (150, 235, 150)),    # 잔디: 초록
+    "ice":   ((225, 245, 255), (70, 125, 180), (210, 245, 255)),  # 얼음: 하늘색·흰색
+    "sand":  ((245, 205, 130), (150, 90, 45), (255, 225, 160)),   # 모래: 주황·노랑
+    "rock":  ((195, 195, 205), (65, 65, 80), (215, 215, 225)),    # 암석 달: 회색
+}
 
 
 def lerp(a, b, t):
@@ -69,9 +70,11 @@ def draw_twinkles(screen, stars, t):
 
 
 # ---------------------------------------------------------------- 행성
-def make_planet_surface(radius, style_index, seed=0):
-    """빛이 왼쪽 위에서 오는 공 모양 음영 + 대기 빛 + 잔디 테두리 + 크레이터"""
-    light, dark, rim = PLANET_STYLES[style_index % len(PLANET_STYLES)]
+def make_planet_surface(radius, material="grass", seed=0):
+    """빛이 왼쪽 위에서 오는 공 모양 음영 + 대기 빛 + 표면 테두리 + 크레이터(얼음은 반짝임)"""
+    if isinstance(material, int):
+        material = list(PLANET_STYLES)[material % len(PLANET_STYLES)]
+    light, dark, rim = PLANET_STYLES[material]
     glow = 26
     size = int(radius * 2 + glow * 2)
     surf = pygame.Surface((size, size), pygame.SRCALPHA)
@@ -91,21 +94,61 @@ def make_planet_surface(radius, style_index, seed=0):
     # 크레이터 (몸통 안쪽에만)
     rnd = random.Random(seed)
     body = pygame.Surface((size, size), pygame.SRCALPHA)
-    for _ in range(int(radius / 18)):
+    for _ in range(0 if material == "ice" else int(radius / 18)):
         a = rnd.uniform(0, math.tau)
         d = rnd.uniform(0, radius * 0.75)
         cr = rnd.uniform(radius * 0.05, radius * 0.13)
         x, y = c + d * math.cos(a), c + d * math.sin(a)
         pygame.draw.circle(body, (0, 0, 0, 38), (int(x), int(y)), int(cr))
         pygame.draw.circle(body, (255, 255, 255, 22), (int(x - cr * 0.25), int(y - cr * 0.25)), int(cr * 0.7))
+    if material == "ice":                         # 얼음: 비스듬한 반짝임
+        for k in range(3):
+            a0 = 3.6 + k * 0.35
+            pygame.draw.arc(body, (255, 255, 255, 90), (c - radius * 0.75, c - radius * 0.75,
+                            radius * 1.5, radius * 1.5), a0, a0 + 0.5, 3)
+    if material == "sand":                        # 모래: 작은 점
+        for _ in range(int(radius * 1.5)):
+            a = rnd.uniform(0, math.tau)
+            d = rnd.uniform(0, radius * 0.95)
+            pygame.draw.circle(body, (120, 70, 30, 60), (int(c + d * math.cos(a)), int(c + d * math.sin(a))), 1)
     surf.blit(body, (0, 0))
-    # 잔디 테두리 (골프장 표면)
+    # 표면 테두리
     pygame.draw.circle(surf, rim, (c, c), int(radius), 4)
     pygame.draw.circle(surf, lerp_color(rim, (255, 255, 255), 0.4), (c, c), int(radius) - 4, 1)
     return surf
 
 
-# ---------------------------------------------------------------- 판(스테이지 3)
+# ---------------------------------------------------------------- 중력권
+def make_field_overlay(w, h, planets, to_screen):
+    """행성마다 중력권을 옅은 원 + 점선 테두리로. 이 원 밖에서는 중력이 0 (engine/gravity.py)"""
+    surf = pygame.Surface((w, h), pygame.SRCALPHA)
+    for p in planets:
+        c = to_screen(p.center)
+        rf = int(p.field_radius)
+        _, _, rim = PLANET_STYLES.get(getattr(p, "material", "grass"), PLANET_STYLES["grass"])
+        for i in range(8):
+            rr = int(p.radius + (rf - p.radius) * (i + 1) / 8)
+            pygame.draw.circle(surf, rim + (5,), c, rr)
+        n = max(24, int(rf / 6))
+        for k in range(n):
+            if k % 2:
+                continue
+            a0, a1 = k / n * math.tau, (k + 1) / n * math.tau
+            pygame.draw.line(surf, rim + (70,), (c[0] + rf * math.cos(a0), c[1] + rf * math.sin(a0)),
+                             (c[0] + rf * math.cos(a1), c[1] + rf * math.sin(a1)), 1)
+    return surf
+
+
+def draw_asteroid(screen, pts):
+    pygame.draw.polygon(screen, (105, 100, 110), pts)
+    pygame.draw.polygon(screen, (60, 56, 66), pts, 3)
+    cx = sum(p[0] for p in pts) / len(pts)
+    cy = sum(p[1] for p in pts) / len(pts)
+    pygame.draw.circle(screen, (80, 76, 88), (int(cx - 5), int(cy + 3)), 5)
+    pygame.draw.circle(screen, (135, 130, 142), (int(cx + 6), int(cy - 6)), 3)
+
+
+# ---------------------------------------------------------------- 판(예전 스테이지 3, 지금은 안 씀)
 def draw_board(screen, pts, kind, font, label):
     if kind == "ice":
         pygame.draw.polygon(screen, (175, 225, 250), pts)

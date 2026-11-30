@@ -8,7 +8,7 @@
 장면
     1) 스테이지 1, 마찰 OFF(수업 모델) — 착지 후 영원히 미끄러짐
     2) 같은 샷, 마찰 ON — 미끄럼 → 구름 → 멈춤
-    3) 스테이지 1 홀인,  4) 스테이지 2 홀인,  5) 스테이지 3 얼음 → 거친 판 → 홀인
+    3) 스테이지 1 홀인,  4) 스테이지 3 얼음 → 모래,  5) 다이렉트 홀인,  6) 스테이지 6 중력권
 
 실행:  python tools/record_demo.py  출력.mp4      (ffmpeg 필요)
 """
@@ -113,33 +113,41 @@ def main():
     r.play(10, stop_when_done=True)
 
     g.load_stage(0)
-    r.caption = "③ 스테이지 1: 홀 위에서 충분히 느려야 홀인"
+    r.caption = "③ 스테이지 1: 홀 위에서 충분히 느려지면 굴러 들어간다"
     r.shoot(*SHOTS[0])
     r.play(12, stop_when_done=True)
 
-    g.load_stage(1)
-    r.caption = "④ 스테이지 2: 두 행성의 중력으로 휘는 궤도 → 착지 후 구름"
+    g.load_stage(2)
+    r.caption = "④ 스테이지 3: 얼음 행성에서 쳐서, 모래 행성(μ 0.9)이 착지한 공을 바로 붙잡는다"
     r.shoot(*SHOTS[1])
-    r.play(16, stop_when_done=True)
+    r.play(14, stop_when_done=True)
 
     g.load_stage(2)
-    r.caption = "⑤ 스테이지 3: 얼음판은 회전 없이 미끄러지고, 거친 판에서 구르기 시작"
+    r.caption = "⑤ 위에서 컵에 바로 떨어지면 '다이렉트 홀인'"
     r.shoot(*SHOTS[2])
-    r.play(16, stop_when_done=True)
+    r.play(10, stop_when_done=True)
+
+    g.load_stage(5)
+    r.caption = "⑥ 스테이지 6: 점선 원 = 중력권. 그 밖에서는 직진, 안에서는 휘어진다"
+    r.shoot(*SHOTS[3])
+    r.play(10, stop_when_done=True)
 
     r.caption = ""
-    g.state = "course"
-    for _ in range(int(3 * FPS)):
-        g.update()
-        r.frame()
     r.title([("마찰이 있어야 공이 멈추고, 골프가 성립한다", True),
              ("github.com/shinshiott/GravityGolf", False)], 3)
     r.close()
     print("저장:", out)
 
 
-# 화면 없이 미리 찾아 둔, 한 번에 홀인되는 샷 (px/s)
-SHOTS = [(220, 0), (260 * 0.80902, 260 * 0.58779), (80, 0)]
+# 화면 없이 미리 찾아 둔, 한 번에 홀인되는 샷 (속도 px/s, 각도 도)
+
+
+def polar(speed, deg):
+    import math
+    return (speed * math.cos(math.radians(deg)), speed * math.sin(math.radians(deg)))
+
+
+SHOTS = [polar(220, 0), polar(300, 0), polar(240, 24), polar(360, 336)]
 
 if __name__ == "__main__":
     main()
