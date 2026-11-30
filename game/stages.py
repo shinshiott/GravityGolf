@@ -105,8 +105,8 @@ def stage_3():
     home = make_planet(140, 350, 60, "grass")
     sand = make_planet(450, 330, 80, "sand")
     ice = make_planet(800, 360, 115, "ice")
-    return stage("3. 얼음과 모래", 3, [home, sand, ice], (0, 90), (2, 150),
-                 tip="잔디 → 모래(공을 바로 붙잡음) → 얼음(미끄러짐) 순서로 건너가라 — 빠르면 얼음 위 홀을 지나친다")
+    return stage("3. 얼음과 모래", 3, [home, sand, ice], (0, 90), (2, 0),
+                 tip="홀은 얼음 행성 건너편 — 모래(공을 붙잡음)를 디딤돌 삼아, 얼음 위에서는 미끄러지는 걸 계산해라")
 
 
 def stage_4():
