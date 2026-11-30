@@ -120,7 +120,7 @@ def main():
     r.play(12, stop_when_done=True)
 
     g.load_stage(3)
-    r.caption = "④ 모래(μ 0.9)는 공을 바로 붙잡는다 → 홀 근처에 정확히 떨어뜨려야"
+    r.caption = "④ 모래(μ 0.9) 위 홀: 굴러가지 않으니 정확히 떨어뜨리거나 꽂아야"
     r.shoot(*SHOTS[1], aim_seconds=1.2)
     r.play(12, stop_when_done=True)
 
@@ -128,6 +128,11 @@ def main():
     r.caption = "⑤ 얼음 위 홀: 굴리면 지나치기 쉽다 → 수직으로 꽂으면 다이렉트 홀인"
     r.shoot(*SHOTS[2], aim_seconds=1.2)
     r.play(12, stop_when_done=True)
+
+    g.load_stage(6)
+    r.caption = "⑥ 소행성 당구: 중력 없는 소행성에 튕겨 벽 뒤의 홀로"
+    r.shoot(*SHOTS[3], aim_seconds=1.2)
+    r.play(10, stop_when_done=True)
 
     r.caption = ""
     r.title([("마찰이 있어야 공이 멈추고, 골프가 성립한다", True),
@@ -144,7 +149,7 @@ def polar(speed, deg):
     return (speed * math.cos(math.radians(deg)), speed * math.sin(math.radians(deg)))
 
 
-SHOTS = [polar(225, 0), polar(250, 32), polar(250, 168)]
+SHOTS = [polar(225, 0), polar(250, 32), polar(250, 168), polar(270, 36)]
 
 if __name__ == "__main__":
     main()

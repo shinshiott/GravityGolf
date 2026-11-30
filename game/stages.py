@@ -52,7 +52,7 @@ def make_planet(x, y, radius, material="grass"):
     return p
 
 
-def make_asteroid(x, y, size, seed):
+def make_asteroid(x, y, size, seed, bounce=0.6):
     """소행성: 중력 없는 고정 다각형. 볼록해야 SAT 충돌 판정이 맞으므로 반지름 흔들림을 작게 둔다."""
     rnd = random.Random(seed)
     n = 7
@@ -61,7 +61,7 @@ def make_asteroid(x, y, size, seed):
         a = k / n * math.tau + rnd.uniform(-0.12, 0.12)
         r = size * rnd.uniform(0.9, 1.0)
         pts.append((x + r * math.cos(a), y + r * math.sin(a)))
-    rock = Polygon(x, y, pts, bounce=0.6, name="Asteroid", is_static=True)
+    rock = Polygon(x, y, pts, bounce=bounce, name="Asteroid", is_static=True)
     rock.angle = rnd.uniform(0, math.tau)
     rock.kind = "asteroid"
     return rock
@@ -138,7 +138,19 @@ def stage_6():
                  tip="얼음에서 출발: 약하게 치면 미끄러져 엉뚱한 곳으로 — 모든 재질의 조합")
 
 
-STAGES = [stage_1, stage_2, stage_3, stage_4, stage_5, stage_6]
+def stage_7():
+    """소행성 당구: 모래 행성의 홀이 소행성 벽 뒤에 숨어 있다. 중력 없는 큰 소행성(반발 0.9)을 쿠션 삼아
+    튕겨서 돌아 들어간다. (헤드리스 탐색: 한 번에 들어가는 샷은 전부 소행성에 맞고 들어가는 샷)"""
+    home = make_planet(160, 350, 85, "grass")
+    target = make_planet(840, 350, 75, "sand")
+    wall = [make_asteroid(500, 350, 34, 21), make_asteroid(500, 280, 30, 22), make_asteroid(500, 420, 30, 23),
+            make_asteroid(500, 215, 28, 26), make_asteroid(500, 485, 28, 27)]
+    cushions = [make_asteroid(500, 630, 55, 24, bounce=0.9), make_asteroid(500, 70, 55, 25, bounce=0.9)]
+    return stage("7. 소행성 당구", 3, [home, target], (0, 0), (1, 150), wall + cushions,
+                 tip="소행성은 중력이 없다 — 벽 뒤의 모래 홀은 위·아래 큰 소행성에 튕겨(당구처럼) 노려라")
+
+
+STAGES = [stage_1, stage_2, stage_3, stage_4, stage_5, stage_6, stage_7]
 
 
 def make_ball(position: Vector2D) -> Circle:
