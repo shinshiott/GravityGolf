@@ -1,18 +1,24 @@
 """
 골프 규칙 (홀인 판정)  —  [내 구현]
 
-홀인은 공 중심이 홀(컵) 위 HOLE_RADIUS 안에 들어왔을 때, 둘 중 하나면 인정한다.
-  ① 굴러 들어감 : 공 속도가 HOLE_SPEED 보다 느릴 때 (빠르게 굴러 지나가면 컵을 넘어간다)
-  ② 바로 떨어짐 : 표면을 따라가는 속도(접선 속도)가 DUNK_TANGENT 보다 작거나,
-                  컵을 향해 떨어지는 속도(법선 성분)보다 작을 때 = 45°보다 가파르게 떨어질 때
-                  → 높은 곳에서 컵에 딱 맞게 떨어지면 세게 떨어져도 들어간다 (사용자 피드백)
-표면을 '따라' 빠르게 지나가는 공만 튕겨 나가게 하려는 것. 그래서 공을 멈추게 하는 마찰이 홀인을 돕는다.
+홀인은 두 종류이고 기준을 확실히 나눈다 (플레이 테스트 피드백 반영).
+  ① 홀인 (굴러 들어감)
+       최근 0.1초 안에 표면에 닿아 있던 공이, 컵 위(HOLE_RADIUS 안)를 HOLE_SPEED 보다 느리게 지날 때.
+       빠르게 굴러가면 컵을 넘어간다 → "아깝다! 너무 빨라요" (얼음 위에서 특히 잘 생긴다)
+  ② 다이렉트 홀인 (공중에서 바로 꽂힘)
+       0.1초 넘게 공중에 떠 있던 공이, 컵 중심 가까이(DUNK_RADIUS 안)로
+       행성 쪽을 향해(안쪽으로) 수직에서 DUNK_ANGLE 도 이내로 내리꽂힐 때만.
+       → 컵 옆에 맞고 튀어 오르는 공(바깥으로 움직임)은 인정하지 않는다.
 """
+import math
+
 from components.vector import Vector2D
 
-HOLE_RADIUS = 15        # 공 중심이 홀 중심에서 이 거리(픽셀) 안에 들어와야 한다
-HOLE_SPEED = 90         # ① 이보다 느리면 굴러 들어감 (픽셀/초)
-DUNK_TANGENT = 140      # ② 표면 방향 속도가 이보다 작으면 위에서 떨어져 들어감 (픽셀/초)
+HOLE_RADIUS = 13        # ① 공 중심이 홀 중심에서 이 거리(픽셀) 안
+HOLE_SPEED = 90         # ① 이보다 느려야 굴러 들어감 (픽셀/초)
+DUNK_RADIUS = 10        # ② 컵 중심에서 이 거리 안으로 꽂혀야 함
+DUNK_ANGLE = 20         # ② 수직(행성 중심 방향)에서 이 각도(도) 이내
+AIR_STEPS = 36          # 0.1초 (물리 dt = 1/360) 넘게 안 닿았으면 '공중'
 
 
 def hole_frame(stage):
@@ -28,20 +34,39 @@ def hole_target(stage, ball_radius):
     return hole + out * ball_radius
 
 
+def track_air(ball, world):
+    """물리 한 스텝마다 부른다: 공이 몇 스텝째 아무것에도 안 닿았는지 센다"""
+    if id(ball) in world.touching:
+        ball.air_steps = 0
+    else:
+        ball.air_steps = getattr(ball, "air_steps", 0) + 1
+
+
 def hole_kind(ball, stage):
-    """홀인이면 "roll"(굴러 들어감) 또는 "dunk"(떨어져 들어감), 아니면 None"""
+    """홀인이면 "roll" 또는 "dunk", 아니면 None"""
     if getattr(ball, "held", False):
         return None
-    if Vector2D.distance(ball.center, hole_target(stage, ball.radius)) >= HOLE_RADIUS:
+    d = Vector2D.distance(ball.center, hole_target(stage, ball.radius))
+    if d >= HOLE_RADIUS:
         return None
+    airborne = getattr(ball, "air_steps", 0) > AIR_STEPS
     v = ball.velocity
-    if v.magnitude() < HOLE_SPEED:
-        return "roll"
+    if not airborne:
+        return "roll" if v.magnitude() < HOLE_SPEED else None
     _, out = hole_frame(stage)
+    inward = -v.dot(out)                       # 행성 쪽으로 내려가는 속도 (양수여야 함)
     tangent = (v - out * v.dot(out)).magnitude()
-    if tangent < DUNK_TANGENT or tangent < abs(v.dot(out)):
+    if d < DUNK_RADIUS and inward > 0 and tangent <= inward * math.tan(math.radians(DUNK_ANGLE)):
         return "dunk"
     return None
+
+
+def near_miss(ball, stage):
+    """굴러서 컵 위를 지나갔지만 너무 빨라 실패한 순간이면 True"""
+    if getattr(ball, "held", False) or getattr(ball, "air_steps", 0) > AIR_STEPS:
+        return False
+    d = Vector2D.distance(ball.center, hole_target(stage, ball.radius))
+    return d < HOLE_RADIUS and ball.velocity.magnitude() >= HOLE_SPEED
 
 
 def is_holed(ball, stage):

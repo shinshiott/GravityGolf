@@ -74,11 +74,11 @@ def surface_point(planet, angle_deg, height=0):
     return Vector2D(planet.center.x + d * math.cos(a), planet.center.y + d * math.sin(a))
 
 
-def stage(name, par, planets, start, hole, obstacles=()):
+def stage(name, par, planets, start, hole, obstacles=(), tip=""):
     sp, sa = start
     hp, ha = hole
     return {
-        "name": name, "par": par, "planets": planets, "obstacles": list(obstacles),
+        "name": name, "par": par, "tip": tip, "planets": planets, "obstacles": list(obstacles),
         "start": surface_point(planets[sp], sa, BALL_RADIUS),
         "hole": surface_point(planets[hp], ha), "hole_planet": planets[hp],
     }
@@ -87,21 +87,25 @@ def stage(name, par, planets, start, hole, obstacles=()):
 def stage_1():
     """첫 홀: 큰 잔디 행성 하나. 꼭대기에서 출발, 홀은 정반대. (experiment.py가 이 스테이지를 쓴다)"""
     p = make_planet(500, 350, 150, "grass")
-    return stage("1. 첫 홀", 2, [p], (0, 90), (0, 270))
+    return stage("1. 첫 홀", 2, [p], (0, 90), (0, 270),
+                 tip="공이 멈춰야 다음 샷 · F로 마찰을 끄면 수업 모델 — 공이 영원히 멈추지 않는다")
 
 
 def stage_2():
     """달까지: 중력권 사이 빈 우주를 직선으로 건너 작은 달에 착지"""
     home = make_planet(250, 320, 110, "grass")
     moon = make_planet(770, 420, 70, "rock")
-    return stage("2. 달까지", 3, [home, moon], (0, 60), (1, 100))
+    return stage("2. 달까지", 3, [home, moon], (0, 60), (1, 100),
+                 tip="점선 원 = 중력권 · 밖에서는 직진, 안에 들어오면 휘고 느려진다")
 
 
 def stage_3():
-    """얼음과 모래: 얼음 행성에선 공이 멈추지 않고 미끄러지고, 모래 행성은 공을 바로 붙잡는다"""
-    ice = make_planet(270, 300, 125, "ice")
-    sand = make_planet(760, 330, 90, "sand")
-    return stage("3. 얼음과 모래", 3, [ice, sand], (0, 80), (1, 140))
+    """얼음 위의 홀: 모래 행성(공이 가만히 있는 안정된 출발점)에서 쳐서 얼음 행성의 홀로.
+    얼음은 마찰이 작아 빠르게 착지하면 홀을 미끄러져 지나친다 → 살살, 홀 가까이에 떨어뜨려야 한다."""
+    ice = make_planet(300, 320, 125, "ice")
+    sand = make_planet(780, 380, 85, "sand")
+    return stage("3. 얼음 위의 홀", 3, [ice, sand], (1, 100), (0, 60),
+                 tip="얼음 위 홀: 마찰이 작아 빠르면 미끄러져 지나친다 — 살살, 홀 가까이에!")
 
 
 def stage_4():
@@ -110,7 +114,8 @@ def stage_4():
     target = make_planet(770, 440, 95, "sand")
     rocks = [make_asteroid(470, 330, 30, 1), make_asteroid(560, 210, 26, 2),
              make_asteroid(430, 520, 24, 3), make_asteroid(330, 440, 22, 5)]
-    return stage("4. 소행성대", 3, [home, target], (0, 70), (1, 160), rocks)
+    return stage("4. 소행성대", 3, [home, target], (0, 70), (1, 160), rocks,
+                 tip="모래 위 홀: 공이 구르지 않고 떨어진 자리에 멈춘다 — 홀 근처에 정확히, 또는 바로 꽂아라")
 
 
 def stage_5():
@@ -118,7 +123,8 @@ def stage_5():
     left = make_planet(130, 360, 65, "rock")
     mid = make_planet(500, 350, 125, "grass")
     right = make_planet(860, 350, 82, "sand")
-    return stage("5. 슬링샷", 4, [left, mid, right], (0, 90), (2, 20))
+    return stage("5. 슬링샷", 4, [left, mid, right], (0, 90), (2, 20),
+                 tip="큰 행성일수록 중력이 세다 — 가운데 행성의 중력으로 휘어 돌아가라")
 
 
 def stage_6():
@@ -128,7 +134,8 @@ def stage_6():
     big = make_planet(720, 470, 100, "grass")
     moon = make_planet(890, 170, 48, "rock")
     rocks = [make_asteroid(310, 380, 28, 6), make_asteroid(600, 290, 24, 7), make_asteroid(560, 610, 22, 8)]
-    return stage("6. 은하 투어", 4, [start, sand, big, moon], (0, 60), (3, 150), rocks)
+    return stage("6. 은하 투어", 4, [start, sand, big, moon], (0, 60), (3, 150), rocks,
+                 tip="얼음에서 출발: 약하게 치면 미끄러져 엉뚱한 곳으로 — 모든 재질의 조합")
 
 
 STAGES = [stage_1, stage_2, stage_3, stage_4, stage_5, stage_6]

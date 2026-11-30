@@ -8,7 +8,7 @@
 장면
     1) 스테이지 1, 마찰 OFF(수업 모델) — 착지 후 영원히 미끄러짐
     2) 같은 샷, 마찰 ON — 미끄럼 → 구름 → 멈춤
-    3) 스테이지 1 홀인(조준 미리보기),  4) 스테이지 3 얼음 → 모래,  5) 스테이지 4 중력권 + 다이렉트 홀인
+    3) 스테이지 1 홀인(조준 미리보기),  4) 스테이지 4 모래 위 홀,  5) 스테이지 3 얼음 위 다이렉트 홀인
 
 실행:  python tools/record_demo.py  출력.mp4      (ffmpeg 필요)
 """
@@ -119,13 +119,13 @@ def main():
     r.shoot(*SHOTS[0], aim_seconds=1.5)
     r.play(12, stop_when_done=True)
 
-    g.load_stage(2)
-    r.caption = "④ 스테이지 3: 얼음 행성에서 쳐서, 모래 행성(μ 0.9)이 공을 바로 붙잡는다"
+    g.load_stage(3)
+    r.caption = "④ 모래(μ 0.9)는 공을 바로 붙잡는다 → 홀 근처에 정확히 떨어뜨려야"
     r.shoot(*SHOTS[1], aim_seconds=1.2)
     r.play(12, stop_when_done=True)
 
-    g.load_stage(3)
-    r.caption = "⑤ 점선 원 = 중력권(대기권): 들어온 공은 휘고 느려진다 → 컵에 바로 떨어지면 다이렉트 홀인"
+    g.load_stage(2)
+    r.caption = "⑤ 얼음 위 홀: 굴리면 지나치기 쉽다 → 수직으로 꽂으면 다이렉트 홀인"
     r.shoot(*SHOTS[2], aim_seconds=1.2)
     r.play(12, stop_when_done=True)
 
@@ -144,7 +144,7 @@ def polar(speed, deg):
     return (speed * math.cos(math.radians(deg)), speed * math.sin(math.radians(deg)))
 
 
-SHOTS = [polar(225, 0), polar(350, 8), polar(250, 32)]
+SHOTS = [polar(225, 0), polar(250, 32), polar(250, 168)]
 
 if __name__ == "__main__":
     main()

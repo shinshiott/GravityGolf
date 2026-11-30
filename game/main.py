@@ -30,7 +30,7 @@ from engine.friction import ContactModel
 from engine.gravity import AIR_DRAG, air_drag_factor, gravity_acceleration
 from engine.world import World
 from game import visuals as vis
-from game.rules import hole_kind
+from game.rules import hole_kind, near_miss, track_air
 from game.sound import Sounds
 from game.stages import STAGES, make_ball
 
@@ -123,6 +123,8 @@ class Game:
         self.popups = []                          # [글자, 화면 위치, 남은 시간, 색]
         self.air_time = 0.0
         self.clear_time = 0.0
+        self.last_miss = -10.0
+        self.intro_time = 3.0                     # 스테이지 시작 안내 표시 시간
         self.planet_images = [vis.make_planet_surface(p.radius, p.material, seed=index * 10 + k)
                               for k, p in enumerate(self.stage["planets"])]
         self.field_overlay = vis.make_field_overlay(WIDTH, HEIGHT, self.stage["planets"], to_screen)
@@ -145,20 +147,27 @@ class Game:
         return pull.normalize() * (MAX_SPEED * t ** POWER_CURVE)
 
     def preview_path(self, v):
-        """조준 미리보기: 같은 중력·대기 저항으로 앞으로 PREVIEW_TIME 초 동안의 궤적 (충돌 전까지)"""
-        pos = Vector2D(self.ball.center.x, self.ball.center.y)
-        vel = Vector2D(v.x, v.y)
-        dt = 1 / 120
+        """조준 미리보기: 게임과 똑같은 물리(중력·대기 저항·충돌·마찰)로 '유령 공'을 PREVIEW_TIME 초 굴려 본다.
+        (예전에는 중력만 따로 계산해서, 행성 쪽으로 치는 샷은 첫 계산부터 '닿음'으로 끊겼다)"""
+        key = (round(v.x, 1), round(v.y, 1))
+        if getattr(self, "_preview_key", None) == key:
+            return self._preview_pts
+        ghost = make_ball(Vector2D(self.ball.center.x, self.ball.center.y))
+        ghost.held = False
+        ghost.velocity = Vector2D(v.x, v.y)
+        model = ContactModel()
+        model.enabled = self.contact_model.enabled
+        model.rest_handling = self.contact_model.rest_handling
+        ghost_world = World(self.world.planets, [ghost], model, self.world.obstacles)
+        dt = 1 / 180
         pts = []
         for k in range(int(PREVIEW_TIME / dt)):
-            a = gravity_acceleration(pos, self.world.planets)
-            vel = vel + a * dt
-            vel = vel * max(0.0, 1.0 - AIR_DRAG * air_drag_factor(pos, self.world.planets) * dt)
-            pos = pos + vel * dt
-            if any(Vector2D.distance(pos, p.center) < p.radius + self.ball.radius for p in self.world.planets):
+            ghost_world.step(dt)
+            if k % 3 == 0:
+                pts.append(to_screen(ghost.center))
+            if ghost.sleeping:
                 break
-            if k % 4 == 0:
-                pts.append(to_screen(pos))
+        self._preview_key, self._preview_pts = key, pts
         return pts
 
     def shoot(self):
@@ -255,11 +264,14 @@ class Game:
             self.popups.append(["OB  +1타", (WIDTH / 2, HEIGHT / 2 - 60), 1.5, vis.RED])
 
     def check_hole(self):
+        track_air(self.ball, self.world)
         kind = None if self.holed else hole_kind(self.ball, self.stage)
+        if not kind and not self.holed and near_miss(self.ball, self.stage) and self.time - self.last_miss > 1.0:
+            self.last_miss = self.time
+            self.popups.append(["아깝다! 너무 빨라요", (WIDTH / 2, 150), 1.4, vis.GOLD])
         if kind:
             self.holed = True
-            in_air = id(self.ball) not in self.world.touching
-            self.hole_text = "다이렉트 홀인!" if (kind == "dunk" or in_air) else "홀인!"
+            self.hole_text = "다이렉트 홀인!" if kind == "dunk" else "홀인!"
             self.ball.held = True                   # 홀에 들어간 공은 물리 계산에서 뺀다
             self.ball.velocity = Vector2D(0, 0)
             self.ball.angular_velocity = 0
@@ -278,6 +290,8 @@ class Game:
         dt = 1 / RENDER_FPS
         self.time += dt
         self.particles.update(dt)
+        if self.state == "play":
+            self.intro_time = max(0.0, getattr(self, "intro_time", 0) - dt)
         for p in self.popups:
             p[2] -= dt
         self.popups = [p for p in self.popups if p[2] > 0]
@@ -439,6 +453,16 @@ class Game:
         help_text = "드래그: 당겼다 놓기   F: 마찰   R: 다시   1~6: 스테이지   M: 소리   ESC: 타이틀"
         vis.text(s, self.small, help_text, (WIDTH - 12, HEIGHT - 22), (130, 135, 160), anchor="topright",
                  shadow=False)
+
+        if getattr(self, "intro_time", 0) > 0 and self.stage.get("tip"):
+            a = min(1.0, self.intro_time / 0.5)
+            img = self.font.render(self.stage["tip"], True, vis.GOLD)
+            w = img.get_width() + 40
+            band = pygame.Surface((w, 44), pygame.SRCALPHA)
+            band.fill((10, 12, 28, int(200 * a)))
+            s.blit(band, ((WIDTH - w) // 2, 92))
+            img.set_alpha(int(255 * a))
+            s.blit(img, ((WIDTH - img.get_width()) // 2, 92 + (44 - img.get_height()) // 2))
 
         for msg, pos, life, col in self.popups:
             img = self.big.render(msg, True, col)
