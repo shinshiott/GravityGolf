@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# 윈도우 배치 파일은 항상 CRLF로 받기
+*.bat text eol=crlf
